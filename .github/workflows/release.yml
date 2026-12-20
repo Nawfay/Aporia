@@ -47,6 +47,6 @@ jobs:
             ```sh
             xattr -cr /Applications/Aporia.app
             ```
-          releaseDraft: true
+          releaseDraft: false
           prerelease: false
           args: ${{ matrix.args }}
