@@ -2,6 +2,7 @@ import { getVersion } from "@tauri-apps/api/app"
 import { CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu } from "@tauri-apps/api/menu"
 import { editor } from "./editor/controller"
 import { api } from "./lib/api"
+import { getKeybind, onKeybindsChange, type KeybindId } from "./lib/keybinds"
 import { basename, storage } from "./lib/utils"
 import { get, set, setTheme, toast, useStore, type SidebarTab } from "./store"
 import { checkForUpdates } from "./updater"
@@ -120,22 +121,60 @@ export async function installMenu() {
     },
   })
 
-  const sidebarItem = await CheckMenuItem.new({
-    text: "Sidebar",
-    accelerator: "CmdOrCtrl+\\",
-    action: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
-  })
-  const problemsItem = await CheckMenuItem.new({
-    text: "Problems",
-    accelerator: "CmdOrCtrl+Shift+M",
-    action: () => set((s) => ({ showProblems: !s.showProblems })),
-  })
+  // Items whose accelerators track user-customized keybinds.
+  const accelItems: Partial<Record<KeybindId, MenuItem | CheckMenuItem>> = {}
+  const bind = <T extends MenuItem | CheckMenuItem>(id: KeybindId, item: T) => {
+    accelItems[id] = item
+    return item
+  }
+
+  const sidebarItem = bind(
+    "toggleSidebar",
+    await CheckMenuItem.new({
+      text: "Sidebar",
+      accelerator: getKeybind("toggleSidebar"),
+      action: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
+    }),
+  )
+  const problemsItem = bind(
+    "problems",
+    await CheckMenuItem.new({
+      text: "Problems",
+      accelerator: getKeybind("problems"),
+      action: () => set((s) => ({ showProblems: !s.showProblems })),
+    }),
+  )
+  const terminalItem = bind(
+    "toggleTerminal",
+    await CheckMenuItem.new({
+      text: "Agent Terminal",
+      accelerator: getKeybind("toggleTerminal"),
+      action: () => set((s) => ({ terminalOpen: !s.terminalOpen })),
+    }),
+  )
   const darkItem = await CheckMenuItem.new({ text: "Dark Mode", action: () => setTheme(!get().dark) })
   const darkPdfItem = await CheckMenuItem.new({
     text: "Dark PDF Pages",
     action: () => {
       storage.set("aporia:pdfInvert", !get().pdfInvert)
       set({ pdfInvert: !get().pdfInvert })
+    },
+  })
+  const mdPreviewItem = await CheckMenuItem.new({
+    text: "Render Markdown by Default",
+    action: () => {
+      const next = !get().mdPreviewDefault
+      storage.set("aporia:mdPreview", next)
+      set({ mdPreviewDefault: next })
+    },
+  })
+  const autoAcceptItem = await CheckMenuItem.new({
+    text: "Auto-Accept External Edits",
+    action: () => {
+      const next = !get().autoAcceptExternal
+      storage.set("aporia:autoAccept", next)
+      set({ autoAcceptExternal: next })
+      if (next) editor.acceptAllExternal()
     },
   })
   const autoItem = await CheckMenuItem.new({
@@ -150,8 +189,8 @@ export async function installMenu() {
   await refreshRecentMenu()
 
   // Items that need an open project.
-  const projectItems: (MenuItem | Submenu)[] = []
-  const p = <T extends MenuItem | Submenu>(item: T) => {
+  const projectItems: (MenuItem | CheckMenuItem | Submenu)[] = []
+  const p = <T extends MenuItem | CheckMenuItem | Submenu>(item: T) => {
     projectItems.push(item)
     return item
   }
@@ -167,6 +206,14 @@ export async function installMenu() {
             text: "Check for Updates…",
             action: safely(() => checkForUpdates(true)),
           }),
+          bind(
+            "settings",
+            await MenuItem.new({
+              text: "Settings & Shortcuts…",
+              accelerator: getKeybind("settings"),
+              action: () => set((s) => ({ showSettings: !s.showSettings })),
+            }),
+          ),
           await sep(),
           await MenuItem.new({
             text: "Install 'aporia' Command in PATH…",
@@ -188,13 +235,16 @@ export async function installMenu() {
       await Submenu.new({
         text: "File",
         items: [
-          await MenuItem.new({ text: "New Paper…", accelerator: "CmdOrCtrl+Shift+N", action: safely(newPaper) }),
+          bind("newPaper", await MenuItem.new({ text: "New Paper…", accelerator: getKeybind("newPaper"), action: safely(newPaper) })),
           p(
-            await MenuItem.new({
-              text: "New File…",
-              accelerator: "CmdOrCtrl+N",
-              action: () => set({ sidebarTab: "files", sidebarOpen: true, creating: { kind: "file" } }),
-            }),
+            bind(
+              "newFile",
+              await MenuItem.new({
+                text: "New File…",
+                accelerator: getKeybind("newFile"),
+                action: () => set({ sidebarTab: "files", sidebarOpen: true, creating: { kind: "file" } }),
+              }),
+            ),
           ),
           p(
             await MenuItem.new({
@@ -202,25 +252,28 @@ export async function installMenu() {
               action: () => set({ sidebarTab: "files", sidebarOpen: true, creating: { kind: "folder" } }),
             }),
           ),
-          await MenuItem.new({ text: "Open…", accelerator: "CmdOrCtrl+O", action: safely(openFolder) }),
+          bind("openPaper", await MenuItem.new({ text: "Open…", accelerator: getKeybind("openPaper"), action: safely(openFolder) })),
           recentMenu,
           await sep(),
           p(
-            await MenuItem.new({
-              text: "Save",
-              accelerator: "CmdOrCtrl+S",
-              action: safely(async () => {
-                await editor.flush()
-                await compile()
+            bind(
+              "save",
+              await MenuItem.new({
+                text: "Save",
+                accelerator: getKeybind("save"),
+                action: safely(async () => {
+                  await editor.flush()
+                  await compile()
+                }),
               }),
-            }),
+            ),
           ),
           await sep(),
           p(
             await Submenu.new({
               text: "Export",
               items: [
-                await MenuItem.new({ text: "PDF…", accelerator: "CmdOrCtrl+E", action: safely(exportPdf) }),
+                bind("exportPdf", await MenuItem.new({ text: "PDF…", accelerator: getKeybind("exportPdf"), action: safely(exportPdf) })),
                 await MenuItem.new({ text: "Source .zip for arXiv…", action: safely(exportSourceZip) }),
                 await MenuItem.new({ text: "Single .tex File…", action: safely(exportFlatTex) }),
                 await sep(),
@@ -231,7 +284,7 @@ export async function installMenu() {
           ),
           await sep(),
           p(await MenuItem.new({ text: "Rename Paper…", action: () => set({ renamingProject: true }) })),
-          p(await MenuItem.new({ text: "Close Paper", accelerator: "CmdOrCtrl+Shift+W", action: closeProject })),
+          p(bind("closePaper", await MenuItem.new({ text: "Close Paper", accelerator: getKeybind("closePaper"), action: closeProject }))),
           await PredefinedMenuItem.new({ item: "CloseWindow" }),
         ],
       }),
@@ -246,14 +299,17 @@ export async function installMenu() {
           await PredefinedMenuItem.new({ item: "Paste" }),
           await PredefinedMenuItem.new({ item: "SelectAll" }),
           await sep(),
-          p(await MenuItem.new({ text: "Find and Replace…", accelerator: "CmdOrCtrl+F", action: () => editor.find() })),
+          p(bind("find", await MenuItem.new({ text: "Find and Replace…", accelerator: getKeybind("find"), action: () => editor.find() }))),
         ],
       }),
       p(
         await Submenu.new({
           text: "Insert",
           items: [
-            await MenuItem.new({ text: "Image…", accelerator: "CmdOrCtrl+Shift+I", action: safely(insertImageFromDisk) }),
+            bind(
+              "insertImage",
+              await MenuItem.new({ text: "Image…", accelerator: getKeybind("insertImage"), action: safely(insertImageFromDisk) }),
+            ),
             await MenuItem.new({
               text: "Figure",
               action: () => editor.insertBlock(SNIPPETS.figure.text, null, SNIPPETS.figure.cursor),
@@ -273,15 +329,18 @@ export async function installMenu() {
         text: "View",
         items: [
           sidebarItem,
-          await MenuItem.new({ text: "Files", accelerator: "CmdOrCtrl+1", action: () => showTab("files") }),
-          await MenuItem.new({ text: "Outline", accelerator: "CmdOrCtrl+2", action: () => showTab("outline") }),
-          await MenuItem.new({ text: "Git", accelerator: "CmdOrCtrl+3", action: () => showTab("git") }),
+          bind("tabFiles", await MenuItem.new({ text: "Files", accelerator: getKeybind("tabFiles"), action: () => showTab("files") })),
+          bind("tabOutline", await MenuItem.new({ text: "Outline", accelerator: getKeybind("tabOutline"), action: () => showTab("outline") })),
+          bind("tabGit", await MenuItem.new({ text: "Git", accelerator: getKeybind("tabGit"), action: () => showTab("git") })),
           await sep(),
           problemsItem,
-          p(await MenuItem.new({ text: "Show Cursor in PDF", accelerator: "CmdOrCtrl+J", action: safely(syncToPdf) })),
+          p(terminalItem),
+          p(bind("syncToPdf", await MenuItem.new({ text: "Show Cursor in PDF", accelerator: getKeybind("syncToPdf"), action: safely(syncToPdf) }))),
           await sep(),
           darkItem,
           darkPdfItem,
+          mdPreviewItem,
+          autoAcceptItem,
           await sep(),
           await PredefinedMenuItem.new({ item: "Fullscreen" }),
         ],
@@ -290,7 +349,7 @@ export async function installMenu() {
         await Submenu.new({
           text: "Build",
           items: [
-            await MenuItem.new({ text: "Compile", accelerator: "CmdOrCtrl+Enter", action: safely(compile) }),
+            bind("compile", await MenuItem.new({ text: "Compile", accelerator: getKeybind("compile"), action: safely(compile) })),
             autoItem,
             await sep(),
             await MenuItem.new({
@@ -314,19 +373,25 @@ export async function installMenu() {
         await Submenu.new({
           text: "Git",
           items: [
-            await MenuItem.new({
-              text: "Commit…",
-              accelerator: "CmdOrCtrl+K",
-              action: () => set((s) => ({ sidebarTab: "git", sidebarOpen: true, focusCommit: s.focusCommit + 1 })),
-            }),
+            bind(
+              "commit",
+              await MenuItem.new({
+                text: "Commit…",
+                accelerator: getKeybind("commit"),
+                action: () => set((s) => ({ sidebarTab: "git", sidebarOpen: true, focusCommit: s.focusCommit + 1 })),
+              }),
+            ),
             await MenuItem.new({ text: "Pull", action: safely(() => gitAction("pull")) }),
             await MenuItem.new({ text: "Push", action: safely(() => gitAction("push")) }),
             await sep(),
-            await MenuItem.new({
-              text: "Changes Since Last Commit",
-              accelerator: "CmdOrCtrl+Shift+D",
-              action: () => (get().diffMode?.kind === "head" ? editor.exitHeadDiff() : void editor.showHeadDiff()),
-            }),
+            bind(
+              "headDiff",
+              await MenuItem.new({
+                text: "Changes Since Last Commit",
+                accelerator: getKeybind("headDiff"),
+                action: () => (get().diffMode?.kind === "head" ? editor.exitHeadDiff() : void editor.showHeadDiff()),
+              }),
+            ),
             await MenuItem.new({ text: "Compare Versions…", action: compareWorkingTree }),
           ],
         }),
@@ -348,17 +413,28 @@ export async function installMenu() {
   const sync = (s: ReturnType<typeof get>) => {
     void sidebarItem.setChecked(s.sidebarOpen)
     void problemsItem.setChecked(s.showProblems)
+    void terminalItem.setChecked(s.terminalOpen)
     void darkItem.setChecked(s.dark)
     void darkPdfItem.setChecked(s.pdfInvert)
+    void mdPreviewItem.setChecked(s.mdPreviewDefault)
+    void autoAcceptItem.setChecked(s.autoAcceptExternal)
     void autoItem.setChecked(s.autoCompile)
   }
   sync(get())
+  onKeybindsChange(() => {
+    for (const [id, item] of Object.entries(accelItems) as [KeybindId, MenuItem | CheckMenuItem][]) {
+      void item.setAccelerator(getKeybind(id))
+    }
+  })
   useStore.subscribe((s, prev) => {
     if (
       s.sidebarOpen !== prev.sidebarOpen ||
       s.showProblems !== prev.showProblems ||
+      s.terminalOpen !== prev.terminalOpen ||
       s.dark !== prev.dark ||
       s.pdfInvert !== prev.pdfInvert ||
+      s.mdPreviewDefault !== prev.mdPreviewDefault ||
+      s.autoAcceptExternal !== prev.autoAcceptExternal ||
       s.autoCompile !== prev.autoCompile
     )
       sync(s)

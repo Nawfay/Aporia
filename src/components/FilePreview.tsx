@@ -1,4 +1,4 @@
-import { ImagePlus, Minus, Plus, SunMoon, X } from "lucide-react"
+import { ImagePlus, Minus, PanelRight, Plus, SunMoon, X } from "lucide-react"
 import * as pdfjs from "pdfjs-dist"
 import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist"
 import { useEffect, useMemo, useRef, useState } from "react"
@@ -7,7 +7,7 @@ import { editor } from "@/editor/controller"
 import { api } from "@/lib/api"
 import { popupPathMenu } from "@/lib/contextMenu"
 import { basename, cn, ext, imageMime, isPdf, relative } from "@/lib/utils"
-import { set, useStore } from "@/store"
+import { openInRightPane, set, useStore } from "@/store"
 import { LATEX_IMAGE_EXT } from "@/workspace"
 
 const GAP = 12
@@ -41,6 +41,7 @@ function PdfPage({
 }) {
   const wrap = useRef<HTMLDivElement>(null)
   const canvasHost = useRef<HTMLDivElement>(null)
+  const textHost = useRef<HTMLDivElement>(null)
   const [visible, setVisible] = useState(false)
 
   useEffect(() => {
@@ -52,6 +53,7 @@ function PdfPage({
   useEffect(() => {
     if (!visible) return
     let task: RenderTask | null = null
+    let textLayer: pdfjs.TextLayer | null = null
     let cancelled = false
     void (async () => {
       const page = await doc.getPage(index + 1)
@@ -63,11 +65,27 @@ function PdfPage({
       canvas.className = "block h-full w-full"
       task = page.render({ canvasContext: canvas.getContext("2d")!, viewport })
       await task.promise
-      if (!cancelled) canvasHost.current?.replaceChildren(canvas)
+      if (cancelled) return
+      canvasHost.current?.replaceChildren(canvas)
+
+      if (textHost.current) {
+        const textContent = await page.getTextContent()
+        if (cancelled || !textHost.current) return
+        const layerEl = document.createElement("div")
+        layerEl.className = "textLayer"
+        textLayer = new pdfjs.TextLayer({
+          textContentSource: textContent,
+          container: layerEl,
+          viewport: page.getViewport({ scale: renderScale }),
+        })
+        await textLayer.render()
+        if (!cancelled && textHost.current) textHost.current.replaceChildren(layerEl)
+      }
     })().catch(() => {})
     return () => {
       cancelled = true
       task?.cancel()
+      textLayer?.cancel()
     }
   }, [doc, index, renderScale, visible])
 
@@ -75,9 +93,10 @@ function PdfPage({
     <div
       ref={wrap}
       className="relative shrink-0 bg-white shadow-[0_1px_3px_rgb(0_0_0/0.12),0_0_0_1px_rgb(0_0_0/0.04)]"
-      style={{ width: size.w * scale, height: size.h * scale }}
+      style={{ width: size.w * scale, height: size.h * scale, "--scale-factor": scale } as React.CSSProperties}
     >
       <div ref={canvasHost} className={cn("h-full w-full", invert && "[filter:invert(0.92)_hue-rotate(180deg)]")} />
+      <div ref={textHost} className="absolute inset-0" />
     </div>
   )
 }
@@ -339,23 +358,25 @@ function ImageFileView({ path, version }: { path: string; version: number }) {
   }
 }
 
-function PdfPreviewInner({ path, version }: { path: string; version: number }) {
+function PdfPreviewInner({ path, version, inRightPane }: { path: string; version: number; inRightPane?: boolean }) {
   const view = PdfFileView({ path, version })
-  return <PreviewShell path={path} {...view} />
+  return <PreviewShell path={path} inRightPane={inRightPane} {...view} />
 }
 
-function ImagePreviewInner({ path, version }: { path: string; version: number }) {
+function ImagePreviewInner({ path, version, inRightPane }: { path: string; version: number; inRightPane?: boolean }) {
   const view = ImageFileView({ path, version })
-  return <PreviewShell path={path} {...view} />
+  return <PreviewShell path={path} inRightPane={inRightPane} {...view} />
 }
 
 function PreviewShell({
   path,
+  inRightPane,
   controls,
   body,
   meta,
 }: {
   path: string
+  inRightPane?: boolean
   controls: React.ReactNode
   body: React.ReactNode
   meta: string
@@ -366,12 +387,13 @@ function PreviewShell({
   const rel = relative(root, path)
 
   useEffect(() => {
+    if (inRightPane) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") set({ previewFile: null })
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
-  }, [])
+  }, [inRightPane])
 
   const onContext = (e: React.MouseEvent) => {
     e.preventDefault()
@@ -394,7 +416,7 @@ function PreviewShell({
                 title="Insert into current paper"
                 onClick={() => {
                   set({
-                    previewFile: null,
+                    ...(inRightPane ? {} : { previewFile: null }),
                     imageInsert: { source: { kind: "file", path }, pos: editor.cursorPos },
                   })
                 }}
@@ -403,9 +425,23 @@ function PreviewShell({
               </Button>
             </>
           )}
-          <Button size="icon-sm" onClick={() => set({ previewFile: null })} title="Back to editor (Esc)">
-            <X className="!size-3.5" />
-          </Button>
+          {!inRightPane && (
+            <>
+              <Button
+                size="icon-sm"
+                title="Open in right pane"
+                onClick={() => {
+                  openInRightPane(path)
+                  set({ previewFile: null })
+                }}
+              >
+                <PanelRight className="!size-3.5" />
+              </Button>
+              <Button size="icon-sm" onClick={() => set({ previewFile: null })} title="Back to editor (Esc)">
+                <X className="!size-3.5" />
+              </Button>
+            </>
+          )}
         </div>
       </div>
 
@@ -421,8 +457,8 @@ function PreviewShell({
   )
 }
 
-export function FilePreview({ path }: { path: string }) {
+export function FilePreview({ path, inRightPane }: { path: string; inRightPane?: boolean }) {
   const version = useStore((s) => s.previewVersion)
-  if (isPdf(path)) return <PdfPreviewInner key={path} path={path} version={version} />
-  return <ImagePreviewInner key={path} path={path} version={version} />
+  if (isPdf(path)) return <PdfPreviewInner key={path} path={path} version={version} inRightPane={inRightPane} />
+  return <ImagePreviewInner key={path} path={path} version={version} inRightPane={inRightPane} />
 }

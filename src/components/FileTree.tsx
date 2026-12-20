@@ -3,7 +3,7 @@ import { useMemo, useState } from "react"
 import type { Entry } from "@/lib/api"
 import { popupPathMenu } from "@/lib/contextMenu"
 import { basename, cn, ext, isImage, isPdf, isPreviewable, isText } from "@/lib/utils"
-import { set, useStore } from "@/store"
+import { openInRightPane, set, useStore } from "@/store"
 import { openFile, setMainFile } from "@/workspace"
 
 type Node = Entry & { children: Node[] }
@@ -68,7 +68,12 @@ function Row({ node, depth, collapsed, toggle }: { node: Node; depth: number; co
   const selectable = text || preview
   const isMain = node.path === main
   const active = node.path === (previewPath ?? openPath)
-  const onOpen = () => {
+  const onOpen = (e: React.MouseEvent) => {
+    if (!selectable) return
+    if (e.altKey) {
+      openInRightPane(node.path)
+      return
+    }
     if (text) void openFile(node.path)
     else if (preview) set({ previewFile: node.path, compare: null })
   }

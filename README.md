@@ -41,14 +41,15 @@ npm run tauri build
 
 ## Features
 
-- **Live PDF preview** — autosaves and recompiles on idle, continuous multipage scroll, zoom, and optional dark PDF pages.
+- **Live PDF preview** — instant cached PDF on open, autosaves and recompiles on idle, selectable/copyable text, continuous multipage scroll, zoom, and optional dark PDF pages.
 - **SyncTeX** — double-click the PDF to jump to source; `⌘J` jumps from the cursor to the PDF.
-- **External change review** — watches files on disk and shows an inline diff with per-hunk keep/undo when another tool edits your `.tex` files.
+- **Built-in agent terminal** — multi-tab PTY shell (`⌃\``) docked under the editor, full width, or under the PDF so you can run Claude Code, Codex, or any CLI tool in your paper folder while keeping sessions alive when hidden.
+- **External change review** — watches files on disk and shows an inline diff with per-hunk keep/undo when another tool edits your `.tex` files, or flip on auto-accept mode.
 - **Git & version diff** — commit, pull, push, history log, diff against `HEAD`, and side-by-side or unified commit comparison.
-- **Files & folders** — create files/folders in the sidebar, open images and PDFs inline, rename papers, set the main `.tex` file, and right-click any item for native OS copy-path and Finder actions.
+- **Files, folders & right-pane tabs** — create files/folders, open images/PDFs inline, open any file alongside your compiled PDF (`⌥`+click or right-click → Open in Right Pane), render Markdown by default with edit toggle, rename papers, and right-click for native OS copy-path and Finder actions.
 - **Images & tables** — paste screenshots, drop images (saved to `figures/` with `\includegraphics` + `\usepackage{graphicx}`), or paste spreadsheet cells directly into a `tabular`.
 - **Export** — PDF, arXiv source `.zip` (with `.bbl`), or a single flattened `.tex` file via `File › Export`.
-- **Editor** — autocomplete for `\cite`, `\ref`, commands, environments, and paths, plus outline, word count, inline diagnostics, and `⌘B` / `⌘I`.
+- **Editor & shortcuts** — autocomplete for `\cite`, `\ref`, commands, environments, and paths, outline, total & selected word count, inline diagnostics, and customizable keybinds (`⌘,`).
 
 ![Inline diff review when files change on disk](docs/diff.png)
 
@@ -64,6 +65,8 @@ npm run tauri build
 | `⌘E` | Export PDF |
 | `⌘J` | Show cursor in PDF |
 | `⌘\` | Toggle sidebar |
+| `⌃\`` | Toggle agent terminal |
+| `⌘,` | Settings & shortcuts |
 | `⌘1` `⌘2` `⌘3` | Files / Outline / Git |
 | `⌘K` | Commit |
 | `⇧⌘D` | Diff since last commit |

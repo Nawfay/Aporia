@@ -1,11 +1,13 @@
-import { Loader2, PanelLeft, Play } from "lucide-react"
+import { Loader2, PanelLeft, Play, Settings, TerminalSquare } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import logoHybrid from "@/assets/logo-hybrid.svg"
 import { Button } from "@/components/ui/button"
 import { closeProject, compile, renameProject } from "@/workspace"
 import { popupPathMenu } from "@/lib/contextMenu"
-import { basename, cn, mod, relative } from "@/lib/utils"
+import { formatAccelerator, useKeybinds } from "@/lib/keybinds"
+import { basename, cn, relative } from "@/lib/utils"
 import { set, toast, useStore } from "@/store"
+import { getTermSnapshot, onTermChange } from "@/terminal/sessions"
 
 function CompileStatus() {
   const status = useStore((s) => s.compileStatus)
@@ -98,13 +100,18 @@ export function TopBar() {
   const root = useStore((s) => s.root)!
   const main = useStore((s) => s.mainFile)
   const sidebarOpen = useStore((s) => s.sidebarOpen)
+  const terminalOpen = useStore((s) => s.terminalOpen)
+  const keybinds = useKeybinds()
+  const [termCount, setTermCount] = useState(() => getTermSnapshot().tabs.length)
+
+  useEffect(() => onTermChange(() => setTermCount(getTermSnapshot().tabs.length)), [])
 
   return (
     <header data-tauri-drag-region className="flex h-11 shrink-0 items-center gap-2 border-b pl-[78px] pr-2">
       <Button
         size="icon"
         onClick={() => set({ sidebarOpen: !sidebarOpen })}
-        title={`${sidebarOpen ? "Hide" : "Show"} sidebar (${mod}\\)`}
+        title={`${sidebarOpen ? "Hide" : "Show"} sidebar (${formatAccelerator(keybinds.toggleSidebar)})`}
         aria-label="Toggle sidebar"
         className={cn(!sidebarOpen && "text-foreground")}
       >
@@ -112,7 +119,7 @@ export function TopBar() {
       </Button>
       <button
         onClick={closeProject}
-        title={`Back to Aporia (⇧${mod}W)`}
+        title={`Back to Aporia (${formatAccelerator(keybinds.closePaper)})`}
         aria-label="Back to Aporia"
         className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md transition-opacity hover:opacity-80"
       >
@@ -134,7 +141,33 @@ export function TopBar() {
 
       <CompileStatus />
 
-      <Button size="icon" onClick={() => void compile()} title={`Compile (${mod}↵)`} aria-label="Compile">
+      <Button
+        size="icon"
+        active={terminalOpen}
+        onClick={() => set((s) => ({ terminalOpen: !s.terminalOpen }))}
+        title={`${terminalOpen ? "Hide" : "Show"} agent terminal${!terminalOpen && termCount > 0 ? ` (${termCount} running)` : ""} (${formatAccelerator(keybinds.toggleTerminal)})`}
+        aria-label="Toggle terminal"
+        className="relative"
+      >
+        <TerminalSquare />
+        {!terminalOpen && termCount > 0 && (
+          <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-added" />
+        )}
+      </Button>
+      <Button
+        size="icon"
+        onClick={() => set({ showSettings: true })}
+        title={`Settings & shortcuts (${formatAccelerator(keybinds.settings)})`}
+        aria-label="Settings and shortcuts"
+      >
+        <Settings />
+      </Button>
+      <Button
+        size="icon"
+        onClick={() => void compile()}
+        title={`Compile (${formatAccelerator(keybinds.compile)})`}
+        aria-label="Compile"
+      >
         <Play />
       </Button>
     </header>

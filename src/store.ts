@@ -4,6 +4,7 @@ import { storage } from "./lib/utils"
 
 export type CompileStatus = "idle" | "running" | "ok" | "error"
 export type SidebarTab = "files" | "outline" | "git"
+export type TerminalDock = "editor" | "bottom" | "right"
 export type DiffMode = { kind: "review" | "head"; chunks: number } | null
 export type CreatingEntry = { kind: "file" | "folder"; dir?: string } | null
 
@@ -21,12 +22,16 @@ type State = {
   /** Non-text file (image or PDF) currently previewed in the left pane. */
   previewFile: string | null
   previewVersion: number
+  /** Extra files opened as tabs alongside the compiled Paper PDF in the right pane. */
+  rightTabs: string[]
+  rightActive: string
   /** Latest content of every text file: the editor buffer if open, disk otherwise. */
   texts: Record<string, string>
   /** Files with external changes that haven't been reviewed yet. */
   pending: Record<string, true>
   diffMode: DiffMode
   cursor: { line: number; col: number }
+  selectedWords: number
 
   compileStatus: CompileStatus
   compileMs: number | null
@@ -51,8 +56,13 @@ type State = {
   /** Bumped to move focus to the commit message box. */
   focusCommit: number
   showProblems: boolean
+  showSettings: boolean
+  terminalOpen: boolean
+  terminalDock: TerminalDock
   autoCompile: boolean
+  autoAcceptExternal: boolean
   pdfInvert: boolean
+  mdPreviewDefault: boolean
   dark: boolean
   tectonicMissing: boolean
 }
@@ -64,10 +74,13 @@ export const useStore = create<State>(() => ({
   openFile: null,
   previewFile: null,
   previewVersion: 0,
+  rightTabs: [],
+  rightActive: "__paper__",
   texts: {},
   pending: {},
   diffMode: null,
   cursor: { line: 1, col: 1 },
+  selectedWords: 0,
 
   compileStatus: "idle",
   compileMs: null,
@@ -91,8 +104,13 @@ export const useStore = create<State>(() => ({
   renamingProject: false,
   focusCommit: 0,
   showProblems: false,
+  showSettings: false,
+  terminalOpen: false,
+  terminalDock: storage.get<TerminalDock>("aporia:termDock", "editor"),
   autoCompile: storage.get("aporia:autocompile", true),
+  autoAcceptExternal: storage.get("aporia:autoAccept", false),
   pdfInvert: storage.get("aporia:pdfInvert", false),
+  mdPreviewDefault: storage.get("aporia:mdPreview", true),
   dark: document.documentElement.classList.contains("dark"),
   tectonicMissing: false,
 }))
@@ -113,6 +131,20 @@ export function setPending(path: string, on: boolean) {
   if (on) pending[path] = true
   else delete pending[path]
   set({ pending })
+}
+
+export function openInRightPane(path: string) {
+  const tabs = get().rightTabs
+  set({
+    rightTabs: tabs.includes(path) ? tabs : [...tabs, path],
+    rightActive: path,
+  })
+}
+
+export function closeRightTab(path: string) {
+  const tabs = get().rightTabs.filter((t) => t !== path)
+  const active = get().rightActive === path ? (tabs[tabs.length - 1] ?? "__paper__") : get().rightActive
+  set({ rightTabs: tabs, rightActive: active })
 }
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined

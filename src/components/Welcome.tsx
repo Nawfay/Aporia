@@ -1,14 +1,16 @@
-import { Pencil, X } from "lucide-react"
+import { Pencil, Settings, X } from "lucide-react"
 import { useState } from "react"
 import markWireframeDark from "@/assets/mark-wireframe-dark.svg"
 import markWireframeLight from "@/assets/mark-wireframe-light.svg"
+import { Button } from "@/components/ui/button"
 import { ThemeToggle } from "./ThemeToggle"
 import { forgetProject, openProject, pickFolder, recentProjects, renameProject } from "@/workspace"
 import { api } from "@/lib/api"
 import { popupPathMenu } from "@/lib/contextMenu"
+import { formatAccelerator, useKeybinds } from "@/lib/keybinds"
 import { refreshRecentMenu } from "@/menu"
-import { basename, mod } from "@/lib/utils"
-import { useStore } from "@/store"
+import { basename } from "@/lib/utils"
+import { set, useStore } from "@/store"
 
 export function Welcome() {
   const [recents, setRecents] = useState(recentProjects)
@@ -17,6 +19,7 @@ export function Welcome() {
   const [error, setError] = useState<string | null>(null)
   const tectonicMissing = useStore((s) => s.tectonicMissing)
   const dark = useStore((s) => s.dark)
+  const keybinds = useKeybinds()
 
   const run = async (fn: () => Promise<void>) => {
     setError(null)
@@ -60,7 +63,15 @@ export function Welcome() {
 
   return (
     <div className="flex h-full flex-col">
-      <div data-tauri-drag-region className="flex h-11 shrink-0 items-center justify-end px-3">
+      <div data-tauri-drag-region className="flex h-11 shrink-0 items-center justify-end gap-1 px-3">
+        <Button
+          size="icon"
+          onClick={() => set({ showSettings: true })}
+          title={`Settings & shortcuts (${formatAccelerator(keybinds.settings)})`}
+          aria-label="Settings and shortcuts"
+        >
+          <Settings />
+        </Button>
         <ThemeToggle />
       </div>
 
@@ -85,7 +96,7 @@ export function Welcome() {
             >
               <span>Open folder</span>
               <kbd className="rounded border px-1.5 py-0.5 font-mono text-[10px] leading-none text-muted-foreground/70">
-                {mod}O
+                {formatAccelerator(keybinds.openPaper)}
               </kbd>
             </button>
             <button
@@ -94,7 +105,7 @@ export function Welcome() {
             >
               <span>New paper</span>
               <kbd className="rounded border px-1.5 py-0.5 font-mono text-[10px] leading-none text-muted-foreground/70">
-                ⇧{mod}N
+                {formatAccelerator(keybinds.newPaper)}
               </kbd>
             </button>
           </div>

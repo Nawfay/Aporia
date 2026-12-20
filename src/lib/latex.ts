@@ -142,26 +142,31 @@ function cleanTitle(s: string) {
 const DROP_WITH_ARGS =
   /\\(?:cite[a-z]*|[a-z]*ref|label|includegraphics|input|include|bibliography|bibliographystyle|usepackage|documentclass|begin|end|url|href|hypersetup|newcommand|renewcommand|vspace|hspace|setlength|addbibresource)\*?(?:\[[^\]]*\])*(?:\{[^}]*\})?/g
 
+/** Counts words in a LaTeX or plain-text snippet (ignoring comments, math blocks, and control sequences). */
+export function countWords(text: string): number {
+  const body = text
+    .split("\n")
+    .map(stripComments)
+    .join("\n")
+    .replace(/\\begin\{(equation|align|gather|multline|eqnarray|displaymath|figure|table|tikzpicture)\*?\}[\s\S]*?\\end\{\1\*?\}/g, " ")
+    .replace(/\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\)|\$[^$]*\$/g, " ")
+    .replace(DROP_WITH_ARGS, " ")
+    .replace(/\\[a-zA-Z@]+\*?/g, " ")
+    .replace(/[{}[\]\\&_^~]/g, " ")
+  return body.match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu)?.length ?? 0
+}
+
 /** Approximate word count of the document body, similar to texcount's default. */
 export function wordCount(main: string | null, texts: Record<string, string>) {
   if (!main) return 0
   let words = 0
   for (const file of documentFiles(main, texts)) {
     let body = texts[file]
-      .split("\n")
-      .map(stripComments)
-      .join("\n")
     if (file === main) {
       const start = body.indexOf("\\begin{document}")
       if (start >= 0) body = body.slice(start)
     }
-    body = body
-      .replace(/\\begin\{(equation|align|gather|multline|eqnarray|displaymath|figure|table|tikzpicture)\*?\}[\s\S]*?\\end\{\1\*?\}/g, " ")
-      .replace(/\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\)|\$[^$]*\$/g, " ")
-      .replace(DROP_WITH_ARGS, " ")
-      .replace(/\\[a-zA-Z@]+\*?/g, " ")
-      .replace(/[{}[\]\\&_^~]/g, " ")
-    words += body.match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu)?.length ?? 0
+    words += countWords(body)
   }
   return words
 }

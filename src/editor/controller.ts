@@ -4,6 +4,7 @@ import { openSearchPanel } from "@codemirror/search"
 import { Annotation, Compartment, EditorState, type ChangeSpec, type Extension } from "@codemirror/state"
 import { EditorView, type ViewUpdate } from "@codemirror/view"
 import { api } from "../lib/api"
+import { countWords } from "../lib/latex"
 import { get, set, setPending } from "../store"
 import { baseExtensions, headDiff, reviewDiff } from "./extensions"
 
@@ -116,7 +117,7 @@ class EditorController {
     if (this.path === path) {
       this.path = null
       this.view?.setState(EditorState.create())
-      set({ openFile: null, diffMode: null })
+      set({ openFile: null, diffMode: null, selectedWords: 0 })
     }
   }
 
@@ -166,7 +167,11 @@ class EditorController {
     if (!state) return
     const head = state.selection.main.head
     const line = state.doc.lineAt(head)
-    set({ cursor: { line: line.number, col: head - line.from + 1 } })
+    let selectedWords = 0
+    for (const r of state.selection.ranges) {
+      if (!r.empty) selectedWords += countWords(state.sliceDoc(r.from, r.to))
+    }
+    set({ cursor: { line: line.number, col: head - line.from + 1 }, selectedWords })
   }
 
   private scheduleSave(path: string) {
@@ -211,6 +216,30 @@ class EditorController {
       if (this.disk.get(path) === content) continue // our own write, or a touch
       changed = true
       this.disk.set(path, content)
+
+      if (get().autoAcceptExternal) {
+        this.baseline.set(path, content)
+        this.reviewOriginal.delete(path)
+        setPending(path, false)
+        if (this.modes.get(path) === "review") this.modes.delete(path)
+        if (path === this.path && this.view) {
+          clearTimeout(this.saveTimers.get(path))
+          this.saveTimers.delete(path)
+          const current = this.view.state.doc.toString()
+          const clearDiff = this.modes.get(path) ? [] : [diffCompartment.reconfigure([])]
+          if (current !== content || clearDiff.length) {
+            this.view.dispatch({
+              changes: current === content ? undefined : changesBetween(current, content),
+              effects: clearDiff,
+              annotations: fromDisk.of(true),
+            })
+          }
+          this.syncMode()
+        } else {
+          this.states.delete(path)
+        }
+        continue
+      }
 
       if (path === this.path && this.view) {
         const view = this.view
@@ -259,6 +288,22 @@ class EditorController {
     }
     this.syncMode()
     void this.flush(path)
+  }
+
+  /** Accepts every pending external change across all files (used when enabling Auto-Accept). */
+  acceptAllExternal() {
+    for (const path of Object.keys(get().pending)) {
+      const latest = this.disk.get(path)
+      if (latest !== undefined) this.baseline.set(path, latest)
+      this.reviewOriginal.delete(path)
+      setPending(path, false)
+      if (path === this.path) {
+        this.finishReview(path)
+      } else if (this.modes.get(path) === "review") {
+        this.modes.delete(path)
+        this.states.delete(path)
+      }
+    }
   }
 
   acceptAll() {

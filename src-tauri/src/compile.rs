@@ -1,3 +1,4 @@
+use crate::files::is_ignored;
 use crate::tools;
 use regex::Regex;
 use serde::Serialize;
@@ -5,7 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::LazyLock;
-use std::time::Instant;
+use std::time::{Instant, SystemTime};
 
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
@@ -40,6 +41,63 @@ const NOISE: &[&str] = &[
     "engine had an unrecoverable error",
     "halted on potentially-recoverable error",
 ];
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CachedBuild {
+    pdf: String,
+    synctex: Option<String>,
+    fresh: bool,
+}
+
+fn newest_source_mtime(root: &Path, dir: &Path) -> Option<SystemTime> {
+    let Ok(read) = fs::read_dir(dir) else { return None };
+    let mut newest: Option<SystemTime> = None;
+    for entry in read.flatten() {
+        let path = entry.path();
+        let Ok(rel) = path.strip_prefix(root) else { continue };
+        if is_ignored(rel) {
+            continue;
+        }
+        let mtime = if path.is_dir() {
+            newest_source_mtime(root, &path)
+        } else {
+            entry.metadata().ok().and_then(|m| m.modified().ok())
+        };
+        if let Some(t) = mtime {
+            if newest.map_or(true, |cur| t > cur) {
+                newest = Some(t);
+            }
+        }
+    }
+    newest
+}
+
+/// Returns an existing compiled PDF from `build/` if present, plus whether it is newer than all source files.
+#[tauri::command]
+pub fn cached_build(root: String, main: String) -> Option<CachedBuild> {
+    let root_p = Path::new(&root);
+    let main_p = Path::new(&main);
+    let stem = main_p.file_stem()?.to_string_lossy();
+    let outdir = root_p.join("build");
+    let pdf = outdir.join(format!("{stem}.pdf"));
+    if !pdf.is_file() {
+        return None;
+    }
+    let synctex = outdir.join(format!("{stem}.synctex.gz"));
+    let pdf_mtime = fs::metadata(&pdf).ok().and_then(|m| m.modified().ok());
+    let src_mtime = newest_source_mtime(root_p, root_p);
+    let fresh = match (pdf_mtime, src_mtime) {
+        (Some(p), Some(s)) => p >= s,
+        (Some(_), None) => true,
+        _ => false,
+    };
+    Some(CachedBuild {
+        pdf: pdf.to_string_lossy().into_owned(),
+        synctex: synctex.is_file().then(|| synctex.to_string_lossy().into_owned()),
+        fresh,
+    })
+}
 
 #[tauri::command]
 pub fn tectonic_path() -> Option<String> {

@@ -31,6 +31,7 @@ function Page(props: {
   const { doc, index, size, scale, renderScale, root, invert, flash } = props
   const wrap = useRef<HTMLDivElement>(null)
   const canvasHost = useRef<HTMLDivElement>(null)
+  const textHost = useRef<HTMLDivElement>(null)
   const [visible, setVisible] = useState(false)
 
   useEffect(() => {
@@ -42,6 +43,7 @@ function Page(props: {
   useEffect(() => {
     if (!visible) return
     let task: RenderTask | null = null
+    let textLayer: pdfjs.TextLayer | null = null
     let cancelled = false
     void (async () => {
       const page = await doc.getPage(index + 1)
@@ -54,11 +56,27 @@ function Page(props: {
       canvas.className = "block h-full w-full"
       task = page.render({ canvasContext: canvas.getContext("2d")!, viewport })
       await task.promise
-      if (!cancelled) canvasHost.current?.replaceChildren(canvas)
+      if (cancelled) return
+      canvasHost.current?.replaceChildren(canvas)
+
+      if (textHost.current) {
+        const textContent = await page.getTextContent()
+        if (cancelled || !textHost.current) return
+        const layerEl = document.createElement("div")
+        layerEl.className = "textLayer"
+        textLayer = new pdfjs.TextLayer({
+          textContentSource: textContent,
+          container: layerEl,
+          viewport: page.getViewport({ scale: renderScale }),
+        })
+        await textLayer.render()
+        if (!cancelled && textHost.current) textHost.current.replaceChildren(layerEl)
+      }
     })().catch(() => {})
     return () => {
       cancelled = true
       task?.cancel()
+      textLayer?.cancel()
     }
   }, [doc, index, renderScale, visible])
 
@@ -73,9 +91,10 @@ function Page(props: {
       data-page={index + 1}
       onDoubleClick={onDoubleClick}
       className="relative shrink-0 bg-white shadow-[0_1px_3px_rgb(0_0_0/0.12),0_0_0_1px_rgb(0_0_0/0.04)]"
-      style={{ width: size.w * scale, height: size.h * scale }}
+      style={{ width: size.w * scale, height: size.h * scale, "--scale-factor": scale } as React.CSSProperties}
     >
       <div ref={canvasHost} className={cn("h-full w-full", invert && "[filter:invert(0.92)_hue-rotate(180deg)]")} />
+      <div ref={textHost} className="absolute inset-0" />
       {flash && flash.page === index + 1 && (
         <div
           key={flash.nonce}

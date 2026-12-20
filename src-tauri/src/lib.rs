@@ -2,6 +2,7 @@ mod compile;
 mod files;
 mod git;
 mod synctex;
+mod terminal;
 mod tools;
 mod watch;
 
@@ -11,6 +12,7 @@ use std::sync::Mutex;
 pub struct AppState {
     pub watcher: Mutex<Option<notify::RecommendedWatcher>>,
     pub synctex: Mutex<synctex::Cache>,
+    pub terminals: terminal::TerminalManager,
 }
 
 /// A project folder (or file's parent folder) passed on the CLI or via APORIA_PROJECT.
@@ -67,6 +69,7 @@ pub fn run() {
             files::rename_project,
             files::new_project,
             compile::compile,
+            compile::cached_build,
             compile::tectonic_path,
             synctex::synctex_forward,
             synctex::synctex_inverse,
@@ -80,6 +83,10 @@ pub fn run() {
             git::git_pull,
             git::git_init,
             watch::watch_project,
+            terminal::term_spawn,
+            terminal::term_write,
+            terminal::term_resize,
+            terminal::term_kill,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Aporia");

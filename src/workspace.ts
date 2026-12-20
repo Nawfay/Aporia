@@ -1,5 +1,6 @@
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog"
 import { editor } from "./editor/controller"
+import { syncTermRoot } from "./terminal/sessions"
 import { api } from "./lib/api"
 import { detectMain, flatten } from "./lib/latex"
 import { basename, debounce, dirname, ext, isText, relative, storage } from "./lib/utils"
@@ -74,8 +75,10 @@ export async function openProject(root: string) {
   const texts = await api.readTexts(textPaths)
 
   editor.reset(texts)
+  syncTermRoot(root)
   const savedMain = storage.get<string | null>(`aporia:main:${root}`, null)
   const mainFile = savedMain && texts[savedMain] !== undefined ? savedMain : detectMain(root, texts)
+  const cached = mainFile ? await api.cachedBuild(root, mainFile).catch(() => null) : null
 
   set({
     root,
@@ -85,14 +88,17 @@ export async function openProject(root: string) {
     openFile: null,
     previewFile: null,
     previewVersion: 0,
+    rightTabs: [],
+    rightActive: "__paper__",
     pending: {},
     diffMode: null,
     diagnostics: [],
-    compileStatus: "idle",
+    compileStatus: cached?.fresh ? "ok" : "idle",
     compileMs: null,
     compileOutput: "",
-    pdfPath: null,
-    synctexPath: null,
+    pdfPath: cached?.pdf ?? null,
+    synctexPath: cached?.synctex ?? null,
+    pdfVersion: get().pdfVersion + 1,
     syncTarget: null,
     git: null,
     log: [],
@@ -111,14 +117,27 @@ export async function openProject(root: string) {
 
   api.tectonicPath().then((p) => set({ tectonicMissing: !p }))
   void refreshGit()
-  if (mainFile) void compile()
+  if (mainFile && (!cached || !cached.fresh)) void compile()
 }
 
 export function closeProject() {
   unlisten?.()
   unlisten = null
   editor.reset({})
-  set({ root: null, tree: [], texts: {}, mainFile: null, openFile: null, previewFile: null, pdfPath: null, compare: null })
+  syncTermRoot(null)
+  set({
+    root: null,
+    tree: [],
+    texts: {},
+    mainFile: null,
+    openFile: null,
+    previewFile: null,
+    rightTabs: [],
+    rightActive: "__paper__",
+    terminalOpen: false,
+    pdfPath: null,
+    compare: null,
+  })
 }
 
 export async function openFile(path: string, line?: number) {
@@ -134,7 +153,18 @@ export function setMainFile(path: string) {
   if (!root) return
   storage.set(`aporia:main:${root}`, path)
   set({ mainFile: path })
-  void compile()
+  void api.cachedBuild(root, path).then((cached) => {
+    if (get().root !== root || get().mainFile !== path) return
+    if (cached) {
+      set({
+        pdfPath: cached.pdf,
+        synctexPath: cached.synctex ?? null,
+        pdfVersion: get().pdfVersion + 1,
+        ...(cached.fresh ? { compileStatus: "ok", compileMs: null } : {}),
+      })
+    }
+    if (!cached || !cached.fresh) void compile()
+  })
 }
 
 export async function createFile(path: string) {
@@ -179,7 +209,8 @@ async function onFsChanged(paths: string[]) {
 
   const binaryChanged = paths.some((p) => !isText(p))
   const preview = get().previewFile
-  if (preview && paths.includes(preview)) {
+  const rightTabs = get().rightTabs
+  if ((preview && paths.includes(preview)) || rightTabs.some((t) => paths.includes(t))) {
     set({ previewVersion: get().previewVersion + 1 })
   }
   if (textChanged || binaryChanged) scheduleCompile()
@@ -244,7 +275,7 @@ export async function syncToPdf() {
   const { synctexPath, mainFile, openFile, cursor } = get()
   if (!synctexPath || !mainFile || !openFile) return
   const hit = await api.synctexForward(synctexPath, mainFile, openFile, cursor.line)
-  if (hit) set({ syncTarget: { ...hit, nonce: Date.now() } })
+  if (hit) set({ rightActive: "__paper__", syncTarget: { ...hit, nonce: Date.now() } })
 }
 
 export async function syncToSource(page: number, x: number, y: number) {

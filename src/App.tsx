@@ -6,13 +6,16 @@ import { CompareView } from "./components/CompareView"
 import { EditorPane } from "./components/EditorPane"
 import { FilePreview } from "./components/FilePreview"
 import { ImageDialog } from "./components/ImageDialog"
-import { PdfViewer } from "./components/PdfViewer"
+import { RightPane } from "./components/RightPane"
+import { SettingsModal } from "./components/SettingsModal"
 import { SidebarColumn } from "./components/Sidebar"
+import { TerminalPanel } from "./components/TerminalPanel"
 import { TopBar } from "./components/TopBar"
 import { Toast } from "./components/Toast"
 import { Welcome } from "./components/Welcome"
 import { editor } from "./editor/controller"
 import { api } from "./lib/api"
+import { getKeybind, matchesAccelerator } from "./lib/keybinds"
 import { isImage } from "./lib/utils"
 import { installMenu } from "./menu"
 import { get, set, toast, useStore } from "./store"
@@ -22,22 +25,27 @@ import { compile, openProject, syncToPdf } from "./workspace"
 function useShortcuts() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!(e.metaKey || e.ctrlKey) || e.altKey) return
+      if (get().showSettings) return
       const inField = e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement
-      const key = e.key.toLowerCase()
-      if (key === "s") {
+      if (matchesAccelerator(e, getKeybind("settings"))) {
+        e.preventDefault()
+        set({ showSettings: true })
+      } else if (matchesAccelerator(e, getKeybind("save"))) {
         e.preventDefault()
         void editor.flush().then(() => compile())
-      } else if (key === "enter" && !inField) {
+      } else if (!inField && matchesAccelerator(e, getKeybind("compile"))) {
         e.preventDefault()
         e.stopPropagation()
         void compile()
-      } else if (key === "j") {
+      } else if (matchesAccelerator(e, getKeybind("syncToPdf"))) {
         e.preventDefault()
         void syncToPdf()
-      } else if (key === "\\") {
+      } else if (matchesAccelerator(e, getKeybind("toggleSidebar"))) {
         e.preventDefault()
         set((s) => ({ sidebarOpen: !s.sidebarOpen }))
+      } else if (get().root && matchesAccelerator(e, getKeybind("toggleTerminal"))) {
+        e.preventDefault()
+        set((s) => ({ terminalOpen: !s.terminalOpen }))
       }
     }
     // Leaving the window (e.g. to run an AI CLI) writes everything to disk right away.
@@ -90,6 +98,7 @@ export default function App() {
   const root = useStore((s) => s.root)
   const comparing = useStore((s) => s.compare !== null)
   const previewFile = useStore((s) => s.previewFile)
+  const terminalDock = useStore((s) => s.terminalDock)
   useShortcuts()
   useImageDrop()
   useCompareCollapse(comparing)
@@ -110,6 +119,7 @@ export default function App() {
     return (
       <>
         <Welcome />
+        <SettingsModal />
         <Toast />
       </>
     )
@@ -119,17 +129,31 @@ export default function App() {
       <TopBar />
       <div className="flex min-h-0 flex-1">
         <SidebarColumn />
-        <PanelGroup direction="horizontal" autoSaveId="aporia:panes" className="min-w-0 flex-1">
-          <Panel defaultSize={52} minSize={25}>
-            {comparing ? <CompareView /> : previewFile ? <FilePreview path={previewFile} /> : <EditorPane />}
-          </Panel>
-          <PanelResizeHandle />
-          <Panel defaultSize={48} minSize={20}>
-            <PdfViewer />
-          </Panel>
-        </PanelGroup>
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <PanelGroup direction="horizontal" autoSaveId="aporia:panes" className="min-h-0 min-w-0 flex-1">
+            <Panel defaultSize={52} minSize={25}>
+              <div className="flex h-full flex-col">
+                <div className="min-h-0 flex-1">
+                  {comparing ? <CompareView /> : previewFile ? <FilePreview path={previewFile} /> : <EditorPane />}
+                </div>
+                {terminalDock === "editor" && <TerminalPanel />}
+              </div>
+            </Panel>
+            <PanelResizeHandle />
+            <Panel defaultSize={48} minSize={20}>
+              <div className="flex h-full flex-col">
+                <div className="min-h-0 flex-1">
+                  <RightPane />
+                </div>
+                {terminalDock === "right" && <TerminalPanel />}
+              </div>
+            </Panel>
+          </PanelGroup>
+          {terminalDock === "bottom" && <TerminalPanel />}
+        </div>
       </div>
       <ImageDialog />
+      <SettingsModal />
       <Toast />
     </div>
   )

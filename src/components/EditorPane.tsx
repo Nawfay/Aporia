@@ -1,12 +1,13 @@
 import { open as openDialog } from "@tauri-apps/plugin-dialog"
-import { AlertCircle, AlertTriangle, ChevronDown, ChevronUp, GitCompare, ImagePlus, Info, X } from "lucide-react"
+import { AlertCircle, AlertTriangle, ChevronDown, ChevronUp, Code, Eye, GitCompare, ImagePlus, Info, X } from "lucide-react"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
+import { MarkdownView } from "./MarkdownView"
 import { editor } from "@/editor/controller"
 import type { Diagnostic } from "@/lib/api"
 import { popupPathMenu } from "@/lib/contextMenu"
 import { wordCount } from "@/lib/latex"
-import { basename, cn, relative, storage } from "@/lib/utils"
+import { basename, cn, ext, relative, storage } from "@/lib/utils"
 import { set, useStore } from "@/store"
 import { openFile } from "@/workspace"
 
@@ -42,6 +43,17 @@ function DiffBanner() {
         )}
         {mode.kind === "review" ? (
           <>
+            <Button
+              size="sm"
+              title="Enable auto-accept for future external edits"
+              onClick={() => {
+                storage.set("aporia:autoAccept", true)
+                set({ autoAcceptExternal: true })
+                editor.acceptAllExternal()
+              }}
+            >
+              auto
+            </Button>
             <Button size="sm" onClick={() => editor.rejectAll()} className="hover:text-removed">
               undo all
             </Button>
@@ -183,6 +195,7 @@ function StatusBar() {
   const root = useStore((s) => s.root)!
   const openPath = useStore((s) => s.openFile)
   const cursor = useStore((s) => s.cursor)
+  const selectedWords = useStore((s) => s.selectedWords)
   const main = useStore((s) => s.mainFile)
   const texts = useStore((s) => s.texts)
   const diagnostics = useStore((s) => s.diagnostics)
@@ -208,7 +221,10 @@ function StatusBar() {
           {cursor.line}:{cursor.col}
         </span>
       )}
-      <span className="ml-auto">{words.toLocaleString()} words</span>
+      <span className="ml-auto tabular-nums">
+        {words.toLocaleString()}
+        {selectedWords > 0 && ` (${selectedWords.toLocaleString()})`} words
+      </span>
       <button onClick={() => set((s) => ({ showProblems: !s.showProblems }))} className="flex items-center gap-2 hover:text-foreground">
         <span className={cn(errors > 0 && "text-destructive")}>{errors} errors</span>
         <span className={cn(warnings > 0 && "text-warning")}>{warnings} warnings</span>
@@ -232,6 +248,15 @@ export function EditorPane() {
   const showProblems = useStore((s) => s.showProblems)
   const mode = useStore((s) => s.diffMode)
   const isRepo = useStore((s) => s.git?.isRepo)
+  const mdPreviewDefault = useStore((s) => s.mdPreviewDefault)
+  const [mdPreview, setMdPreview] = useState(mdPreviewDefault)
+
+  const isMd = openPath ? ext(openPath) === "md" : false
+  const showingMdPreview = isMd && mdPreview && !mode
+
+  useEffect(() => {
+    setMdPreview(mdPreviewDefault)
+  }, [openPath, mdPreviewDefault])
 
   useEffect(() => {
     editor.attach(host.current!)
@@ -244,9 +269,21 @@ export function EditorPane() {
         <span className="min-w-0 flex-1 truncate text-sm">{openPath ? basename(openPath) : ""}</span>
         {openPath && (
           <>
-            <Button size="icon-sm" onClick={() => void pickImage()} title="Insert image (or paste / drop one)">
-              <ImagePlus className="!size-3.5" />
-            </Button>
+            {isMd ? (
+              <Button
+                size="icon-sm"
+                active={showingMdPreview}
+                disabled={!!mode}
+                onClick={() => setMdPreview((v) => !v)}
+                title={showingMdPreview ? "Edit Markdown" : "Render Markdown"}
+              >
+                {showingMdPreview ? <Code className="!size-3.5" /> : <Eye className="!size-3.5" />}
+              </Button>
+            ) : (
+              <Button size="icon-sm" onClick={() => void pickImage()} title="Insert image (or paste / drop one)">
+                <ImagePlus className="!size-3.5" />
+              </Button>
+            )}
             {isRepo && (
               <Button
                 size="icon-sm"
@@ -264,6 +301,7 @@ export function EditorPane() {
       <DiffBanner />
       <div className="relative min-h-0 flex-1">
         <div ref={host} className="absolute inset-0" />
+        {showingMdPreview && openPath && <MarkdownView path={openPath} />}
         {!openPath && (
           <div className="absolute inset-0 flex items-center justify-center bg-background text-sm text-muted-foreground/60">
             open a file from the sidebar

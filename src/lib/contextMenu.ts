@@ -1,7 +1,7 @@
 import { Menu, MenuItem, PredefinedMenuItem } from "@tauri-apps/api/menu"
 import { api } from "@/lib/api"
-import { copyToClipboard, ext, isMac } from "@/lib/utils"
-import { set, toast } from "@/store"
+import { copyToClipboard, ext, isMac, isPreviewable, isText } from "@/lib/utils"
+import { openInRightPane, set, toast } from "@/store"
 import { setMainFile } from "@/workspace"
 
 let activeMenu: Menu | null = null
@@ -42,6 +42,16 @@ export async function popupPathMenu(opts: PathMenuOpts) {
       await MenuItem.new({
         text: "New Folder…",
         action: () => set({ sidebarTab: "files", sidebarOpen: true, creating: { kind: "folder", dir: path } }),
+      }),
+      await PredefinedMenuItem.new({ item: "Separator" }),
+    )
+  }
+
+  if (!isDir && (isText(path) || isPreviewable(path))) {
+    items.push(
+      await MenuItem.new({
+        text: "Open in Right Pane",
+        action: () => openInRightPane(path),
       }),
       await PredefinedMenuItem.new({ item: "Separator" }),
     )

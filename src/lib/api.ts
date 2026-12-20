@@ -14,6 +14,7 @@ export type CompileResult = {
   diagnostics: Diagnostic[]
   output: string
 }
+export type CachedBuild = { pdf: string; synctex?: string | null; fresh: boolean }
 
 export type GitFile = { path: string; status: string }
 export type GitStatus = {
@@ -51,6 +52,7 @@ export const api = {
   newProject: (dir: string) => invoke<string>("new_project", { dir }),
 
   compile: (root: string, main: string) => invoke<CompileResult>("compile", { root, main }),
+  cachedBuild: (root: string, main: string) => invoke<CachedBuild | null>("cached_build", { root, main }),
   tectonicPath: () => invoke<string | null>("tectonic_path"),
 
   synctexForward: (synctex: string, main: string, file: string, line: number) =>
@@ -72,4 +74,12 @@ export const api = {
 
   watchProject: (root: string) => invoke<void>("watch_project", { root }),
   onFsChanged: (cb: (paths: string[]) => void) => listen<string[]>("fs-changed", (e) => cb(e.payload)),
+
+  termSpawn: (cwd: string, cols: number, rows: number) => invoke<string>("term_spawn", { cwd, cols, rows }),
+  termWrite: (id: string, data: string) => invoke<void>("term_write", { id, data }),
+  termResize: (id: string, cols: number, rows: number) => invoke<void>("term_resize", { id, cols, rows }),
+  termKill: (id: string) => invoke<void>("term_kill", { id }),
+  onTermData: (cb: (payload: { id: string; data: string }) => void) =>
+    listen<{ id: string; data: string }>("term-data", (e) => cb(e.payload)),
+  onTermExit: (cb: (payload: { id: string }) => void) => listen<{ id: string }>("term-exit", (e) => cb(e.payload)),
 }
