@@ -6,6 +6,8 @@ A standalone LaTeX editor for writing papers. Source on the left, live PDF on th
 
 Built with Tauri 2 (Rust), React, CodeMirror 6, and pdf.js. Compiles with [Tectonic](https://tectonic-typesetting.github.io).
 
+![Aporia editor and live PDF preview](docs/editor.png)
+
 ## Install
 
 Download the latest `.dmg` from GitHub Releases and drag `Aporia.app` to `/Applications`.
@@ -43,10 +45,12 @@ npm run tauri build
 - **SyncTeX** — double-click the PDF to jump to source; `⌘J` jumps from the cursor to the PDF.
 - **External change review** — watches files on disk and shows an inline diff with per-hunk keep/undo when another tool edits your `.tex` files.
 - **Git & version diff** — commit, pull, push, history log, diff against `HEAD`, and side-by-side or unified commit comparison.
-- **Files & folders** — create files/folders in the sidebar, set the main `.tex` file, and right-click any item for native OS copy-path and Finder actions.
+- **Files & folders** — create files/folders in the sidebar, open images and PDFs inline, rename papers, set the main `.tex` file, and right-click any item for native OS copy-path and Finder actions.
 - **Images & tables** — paste screenshots, drop images (saved to `figures/` with `\includegraphics` + `\usepackage{graphicx}`), or paste spreadsheet cells directly into a `tabular`.
 - **Export** — PDF, arXiv source `.zip` (with `.bbl`), or a single flattened `.tex` file via `File › Export`.
 - **Editor** — autocomplete for `\cite`, `\ref`, commands, environments, and paths, plus outline, word count, inline diagnostics, and `⌘B` / `⌘I`.
+
+![Inline diff review when files change on disk](docs/diff.png)
 
 ## Shortcuts
 

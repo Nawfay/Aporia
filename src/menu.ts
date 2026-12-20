@@ -230,6 +230,7 @@ export async function installMenu() {
             }),
           ),
           await sep(),
+          p(await MenuItem.new({ text: "Rename Paper…", action: () => set({ renamingProject: true }) })),
           p(await MenuItem.new({ text: "Close Paper", accelerator: "CmdOrCtrl+Shift+W", action: closeProject })),
           await PredefinedMenuItem.new({ item: "CloseWindow" }),
         ],

@@ -1,15 +1,19 @@
-import { X } from "lucide-react"
+import { Pencil, X } from "lucide-react"
 import { useState } from "react"
 import markWireframeDark from "@/assets/mark-wireframe-dark.svg"
 import markWireframeLight from "@/assets/mark-wireframe-light.svg"
 import { ThemeToggle } from "./ThemeToggle"
-import { forgetProject, openProject, pickFolder, recentProjects } from "@/workspace"
+import { forgetProject, openProject, pickFolder, recentProjects, renameProject } from "@/workspace"
 import { api } from "@/lib/api"
+import { popupPathMenu } from "@/lib/contextMenu"
+import { refreshRecentMenu } from "@/menu"
 import { basename, mod } from "@/lib/utils"
 import { useStore } from "@/store"
 
 export function Welcome() {
   const [recents, setRecents] = useState(recentProjects)
+  const [renaming, setRenaming] = useState<string | null>(null)
+  const [draft, setDraft] = useState("")
   const [error, setError] = useState<string | null>(null)
   const tectonicMissing = useStore((s) => s.tectonicMissing)
   const dark = useStore((s) => s.dark)
@@ -36,6 +40,23 @@ export function Welcome() {
       await api.newProject(dir)
       await openProject(dir)
     })
+
+  const startRename = (r: string) => {
+    setError(null)
+    setRenaming(r)
+    setDraft(basename(r))
+  }
+
+  const commitRename = async (r: string) => {
+    const next = draft.trim()
+    setRenaming(null)
+    if (!next || next === basename(r)) return
+    await run(async () => {
+      await renameProject(r, next)
+      setRecents(recentProjects())
+      void refreshRecentMenu()
+    })
+  }
 
   return (
     <div className="flex h-full flex-col">
@@ -83,21 +104,56 @@ export function Welcome() {
               <p className="pb-1.5 text-[11px] uppercase tracking-wider text-muted-foreground/60">Recent</p>
               <div className="space-y-0.5">
                 {recents.map((r) => (
-                  <div key={r} className="group -mx-2 flex items-center rounded-md px-2 py-1.5 hover:bg-accent">
-                    <button className="flex min-w-0 flex-1 items-baseline gap-2 text-left" onClick={() => run(() => openProject(r))}>
-                      <span className="shrink-0 text-sm">{basename(r)}</span>
-                      <span className="truncate text-xs text-muted-foreground/60">{r.replace(/^\/Users\/[^/]+/, "~")}</span>
-                    </button>
-                    <button
-                      title="Remove from recents"
-                      className="invisible ml-2 text-muted-foreground/60 hover:text-foreground group-hover:visible"
-                      onClick={() => {
-                        forgetProject(r)
-                        setRecents(recentProjects())
-                      }}
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
+                  <div
+                    key={r}
+                    onContextMenu={(e) => {
+                      e.preventDefault()
+                      void popupPathMenu({ path: r, isDir: true, onRename: () => startRename(r) })
+                    }}
+                    className="group -mx-2 flex items-center rounded-md px-2 py-1.5 hover:bg-accent"
+                  >
+                    {renaming === r ? (
+                      <input
+                        autoFocus
+                        value={draft}
+                        onChange={(e) => setDraft(e.target.value)}
+                        onBlur={() => void commitRename(r)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault()
+                            void commitRename(r)
+                          } else if (e.key === "Escape") {
+                            e.preventDefault()
+                            setRenaming(null)
+                          }
+                        }}
+                        className="h-6 min-w-0 flex-1 rounded-md border bg-background px-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-ring"
+                      />
+                    ) : (
+                      <>
+                        <button className="flex min-w-0 flex-1 items-baseline gap-2 text-left" onClick={() => run(() => openProject(r))}>
+                          <span className="shrink-0 text-sm">{basename(r)}</span>
+                          <span className="truncate text-xs text-muted-foreground/60">{r.replace(/^\/Users\/[^/]+/, "~")}</span>
+                        </button>
+                        <button
+                          title="Rename paper"
+                          className="invisible ml-2 text-muted-foreground/60 hover:text-foreground group-hover:visible"
+                          onClick={() => startRename(r)}
+                        >
+                          <Pencil className="h-3 w-3" />
+                        </button>
+                        <button
+                          title="Remove from recents"
+                          className="invisible ml-1.5 text-muted-foreground/60 hover:text-foreground group-hover:visible"
+                          onClick={() => {
+                            forgetProject(r)
+                            setRecents(recentProjects())
+                          }}
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </>
+                    )}
                   </div>
                 ))}
               </div>

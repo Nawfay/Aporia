@@ -64,6 +64,7 @@ pub fn run() {
             files::export_source_zip,
             files::create_file,
             files::create_dir,
+            files::rename_project,
             files::new_project,
             compile::compile,
             compile::tectonic_path,

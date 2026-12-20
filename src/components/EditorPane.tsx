@@ -1,12 +1,12 @@
 import { open as openDialog } from "@tauri-apps/plugin-dialog"
 import { AlertCircle, AlertTriangle, ChevronDown, ChevronUp, GitCompare, ImagePlus, Info, X } from "lucide-react"
-import { useEffect, useMemo, useRef } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { editor } from "@/editor/controller"
 import type { Diagnostic } from "@/lib/api"
 import { popupPathMenu } from "@/lib/contextMenu"
 import { wordCount } from "@/lib/latex"
-import { basename, cn, relative } from "@/lib/utils"
+import { basename, cn, relative, storage } from "@/lib/utils"
 import { set, useStore } from "@/store"
 import { openFile } from "@/workspace"
 
@@ -74,43 +74,107 @@ function Problems() {
   const diagnostics = useStore((s) => s.diagnostics)
   const root = useStore((s) => s.root)!
   const output = useStore((s) => s.compileOutput)
+  const [height, setHeight] = useState(() => storage.get("aporia:problemsHeight", 112))
+  const [minimized, setMinimized] = useState(false)
+  const [errorsOnly, setErrorsOnly] = useState(false)
+
   const order = { error: 0, warning: 1, info: 2 }
-  const sorted = [...diagnostics].sort((a, b) => order[a.severity] - order[b.severity])
+  const sorted = [...diagnostics]
+    .filter((d) => !errorsOnly || d.severity === "error")
+    .sort((a, b) => order[a.severity] - order[b.severity])
+  const errCount = diagnostics.filter((d) => d.severity === "error").length
+  const warnCount = diagnostics.filter((d) => d.severity === "warning").length
 
   const go = (d: Diagnostic) => d.file && void openFile(d.file, d.line)
 
+  const startResize = (e: React.PointerEvent) => {
+    e.preventDefault()
+    const el = e.currentTarget as HTMLElement
+    el.setPointerCapture(e.pointerId)
+    const startY = e.clientY
+    const startH = height
+    let latest = startH
+    const move = (ev: PointerEvent) => {
+      latest = Math.min(320, Math.max(64, startH + (startY - ev.clientY)))
+      setHeight(latest)
+    }
+    const up = () => {
+      storage.set("aporia:problemsHeight", latest)
+      el.removeEventListener("pointermove", move)
+      el.removeEventListener("pointerup", up)
+    }
+    el.addEventListener("pointermove", move)
+    el.addEventListener("pointerup", up)
+  }
+
   return (
-    <div className="flex h-44 shrink-0 flex-col border-t">
-      <div className="flex h-8 shrink-0 items-center px-3">
+    <div style={{ height: minimized ? 28 : height }} className="relative flex shrink-0 flex-col border-t">
+      {!minimized && (
+        <div
+          onPointerDown={startResize}
+          className="absolute inset-x-0 -top-1 z-10 h-2 cursor-row-resize"
+          title="Drag to resize"
+        />
+      )}
+      <div className="flex h-7 shrink-0 items-center gap-2 px-3">
         <span className="text-xs text-muted-foreground">problems</span>
-        <Button size="icon-sm" className="ml-auto" onClick={() => set({ showProblems: false })} title="Close">
-          <X className="!size-3.5" />
-        </Button>
-      </div>
-      <div className="min-h-0 flex-1 overflow-y-auto pb-2">
-        {sorted.length === 0 && (
-          <p className="px-3 text-xs text-muted-foreground/60">{output ? "no problems" : "not compiled yet"}</p>
+        {minimized && (
+          <span className="text-[11px] text-muted-foreground/60">
+            {errCount} {errCount === 1 ? "error" : "errors"} · {warnCount} {warnCount === 1 ? "warning" : "warnings"}
+          </span>
         )}
-        {sorted.map((d, i) => (
-          <button
-            key={i}
-            onClick={() => go(d)}
-            className={cn(
-              "flex w-full items-start gap-2 px-3 py-1 text-left text-xs",
-              d.file ? "hover:bg-accent" : "cursor-default",
-            )}
+        <div className="ml-auto flex items-center gap-1">
+          {!minimized && warnCount > 0 && (
+            <button
+              onClick={() => setErrorsOnly((v) => !v)}
+              className={cn(
+                "rounded px-1.5 py-0.5 text-[11px] transition-colors hover:bg-accent",
+                errorsOnly ? "text-foreground" : "text-muted-foreground/60 hover:text-foreground",
+              )}
+            >
+              {errorsOnly ? "errors only" : "all"}
+            </button>
+          )}
+          <Button
+            size="icon-sm"
+            onClick={() => setMinimized((m) => !m)}
+            title={minimized ? "Expand problems" : "Minimize problems"}
           >
-            {ICON[d.severity]}
-            <span className="min-w-0 flex-1 break-words">{d.message}</span>
-            {d.file && (
-              <span className="shrink-0 text-muted-foreground/60">
-                {relative(root, d.file)}
-                {d.line ? `:${d.line}` : ""}
-              </span>
-            )}
-          </button>
-        ))}
+            {minimized ? <ChevronUp className="!size-3.5" /> : <ChevronDown className="!size-3.5" />}
+          </Button>
+          <Button size="icon-sm" onClick={() => set({ showProblems: false })} title="Close">
+            <X className="!size-3.5" />
+          </Button>
+        </div>
       </div>
+      {!minimized && (
+        <div className="min-h-0 flex-1 overflow-y-auto pb-1.5">
+          {sorted.length === 0 && (
+            <p className="px-3 text-xs text-muted-foreground/60">
+              {errorsOnly && warnCount > 0 ? "no errors" : output ? "no problems" : "not compiled yet"}
+            </p>
+          )}
+          {sorted.map((d, i) => (
+            <button
+              key={i}
+              onClick={() => go(d)}
+              className={cn(
+                "flex w-full items-start gap-2 px-3 py-0.5 text-left text-xs",
+                d.file ? "hover:bg-accent" : "cursor-default",
+              )}
+            >
+              {ICON[d.severity]}
+              <span className="min-w-0 flex-1 break-words">{d.message}</span>
+              {d.file && (
+                <span className="shrink-0 text-muted-foreground/60">
+                  {relative(root, d.file)}
+                  {d.line ? `:${d.line}` : ""}
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   )
 }

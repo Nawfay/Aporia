@@ -47,6 +47,7 @@ type State = {
   sidebarTab: SidebarTab
   sidebarOpen: boolean
   creating: CreatingEntry
+  renamingProject: boolean
   /** Bumped to move focus to the commit message box. */
   focusCommit: number
   showProblems: boolean
@@ -87,6 +88,7 @@ export const useStore = create<State>(() => ({
   sidebarTab: "files",
   sidebarOpen: true,
   creating: null,
+  renamingProject: false,
   focusCommit: 0,
   showProblems: false,
   autoCompile: storage.get("aporia:autocompile", true),

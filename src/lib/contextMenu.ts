@@ -11,16 +11,27 @@ export type PathMenuOpts = {
   rel?: string
   isDir?: boolean
   isMain?: boolean
+  onRename?: () => void
 }
 
 /** Shows a native OS context menu at the cursor for a file or folder path. */
 export async function popupPathMenu(opts: PathMenuOpts) {
-  const { path, rel, isDir = false, isMain = false } = opts
+  const { path, rel, isDir = false, isMain = false, onRename } = opts
   const prev = activeMenu
   activeMenu = null
   if (prev) void prev.close().catch(() => {})
 
   const items: (MenuItem | PredefinedMenuItem)[] = []
+
+  if (onRename) {
+    items.push(
+      await MenuItem.new({
+        text: "Rename Paper…",
+        action: onRename,
+      }),
+      await PredefinedMenuItem.new({ item: "Separator" }),
+    )
+  }
 
   if (isDir) {
     items.push(

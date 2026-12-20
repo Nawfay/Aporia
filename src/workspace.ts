@@ -25,6 +25,44 @@ export function forgetProject(root: string) {
   )
 }
 
+function migratePathKey(prefix: string, oldRoot: string, newRoot: string) {
+  const saved = storage.get<string | null>(`${prefix}:${oldRoot}`, null)
+  if (saved && saved.startsWith(oldRoot + "/")) {
+    storage.set(`${prefix}:${newRoot}`, newRoot + saved.slice(oldRoot.length))
+  }
+  try {
+    localStorage.removeItem(`${prefix}:${oldRoot}`)
+  } catch {}
+}
+
+export async function renameProject(oldRoot: string, newName: string) {
+  const trimmed = newName.trim()
+  if (!trimmed || trimmed === basename(oldRoot)) return oldRoot
+
+  const isCurrent = get().root === oldRoot
+  if (isCurrent) await editor.flush()
+
+  const newRoot = await api.renameProject(oldRoot, trimmed)
+  if (newRoot === oldRoot) return oldRoot
+
+  // Keep recents list and saved main/last file paths in sync.
+  const recents = recentProjects()
+  if (recents.includes(oldRoot)) {
+    storage.set(
+      RECENTS,
+      recents.map((r) => (r === oldRoot ? newRoot : r)),
+    )
+  }
+  migratePathKey("aporia:main", oldRoot, newRoot)
+  migratePathKey("aporia:last", oldRoot, newRoot)
+
+  if (isCurrent) {
+    await openProject(newRoot)
+  }
+  toast(`renamed to ${basename(newRoot)}`)
+  return newRoot
+}
+
 export async function pickFolder(title: string) {
   const dir = await openDialog({ directory: true, multiple: false, title })
   return typeof dir === "string" ? dir : null
@@ -180,12 +218,10 @@ export async function compile() {
       compileOutput: r.output,
       ...(r.pdf ? { pdfPath: r.pdf, synctexPath: r.synctex ?? null, pdfVersion: get().pdfVersion + 1 } : {}),
     })
-    if (!r.ok) set({ showProblems: true })
   } catch (e) {
     set({
       compileStatus: "error",
       diagnostics: [{ severity: "error", message: String(e) }],
-      showProblems: true,
     })
   } finally {
     compiling = false

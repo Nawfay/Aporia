@@ -72,7 +72,6 @@ function Page(props: {
       ref={wrap}
       data-page={index + 1}
       onDoubleClick={onDoubleClick}
-      title="Double-click to jump to the source"
       className="relative shrink-0 bg-white shadow-[0_1px_3px_rgb(0_0_0/0.12),0_0_0_1px_rgb(0_0_0/0.04)]"
       style={{ width: size.w * scale, height: size.h * scale }}
     >

@@ -47,6 +47,7 @@ export const api = {
     invoke<void>("export_source_zip", { root, main, dest }),
   createFile: (path: string) => invoke<void>("create_file", { path }),
   createDir: (path: string) => invoke<void>("create_dir", { path }),
+  renameProject: (root: string, newName: string) => invoke<string>("rename_project", { root, newName }),
   newProject: (dir: string) => invoke<string>("new_project", { dir }),
 
   compile: (root: string, main: string) => invoke<CompileResult>("compile", { root, main }),

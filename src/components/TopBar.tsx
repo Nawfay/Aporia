@@ -1,10 +1,11 @@
 import { Loader2, PanelLeft, Play } from "lucide-react"
+import { useEffect, useRef, useState } from "react"
 import logoHybrid from "@/assets/logo-hybrid.svg"
 import { Button } from "@/components/ui/button"
-import { closeProject, compile } from "@/workspace"
+import { closeProject, compile, renameProject } from "@/workspace"
 import { popupPathMenu } from "@/lib/contextMenu"
 import { basename, cn, mod, relative } from "@/lib/utils"
-import { set, useStore } from "@/store"
+import { set, toast, useStore } from "@/store"
 
 function CompileStatus() {
   const status = useStore((s) => s.compileStatus)
@@ -26,6 +27,71 @@ function CompileStatus() {
   if (status === "ok" && ms !== null)
     return <span className="text-xs text-muted-foreground/70">compiled in {(ms / 1000).toFixed(1)}s</span>
   return null
+}
+
+function ProjectTitle({ root }: { root: string }) {
+  const renaming = useStore((s) => s.renamingProject)
+  const [draft, setDraft] = useState(() => basename(root))
+  const inputRef = useRef<HTMLInputElement>(null)
+  const saving = useRef(false)
+
+  useEffect(() => {
+    if (!renaming) return
+    setDraft(basename(root))
+    requestAnimationFrame(() => {
+      inputRef.current?.focus()
+      inputRef.current?.select()
+    })
+  }, [renaming, root])
+
+  const cancel = () => set({ renamingProject: false })
+
+  const commit = async () => {
+    if (saving.current) return
+    const next = draft.trim()
+    if (!next || next === basename(root)) return cancel()
+    saving.current = true
+    try {
+      await renameProject(root, next)
+      set({ renamingProject: false })
+    } catch (e) {
+      toast(String(e).replace(/^Error: /, ""))
+      set({ renamingProject: false })
+    } finally {
+      saving.current = false
+    }
+  }
+
+  if (renaming) {
+    return (
+      <input
+        ref={inputRef}
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={() => void commit()}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault()
+            void commit()
+          } else if (e.key === "Escape") {
+            e.preventDefault()
+            cancel()
+          }
+        }}
+        className="h-6 w-44 rounded-md border bg-background px-1.5 text-sm font-medium focus:outline-none focus:ring-1 focus:ring-ring"
+      />
+    )
+  }
+
+  return (
+    <h1
+      onDoubleClick={() => set({ renamingProject: true })}
+      title="Double-click to rename paper"
+      className="cursor-text truncate text-sm font-medium"
+    >
+      {basename(root)}
+    </h1>
+  )
 }
 
 export function TopBar() {
@@ -56,11 +122,11 @@ export function TopBar() {
         data-tauri-drag-region
         onContextMenu={(e) => {
           e.preventDefault()
-          void popupPathMenu({ path: root, isDir: true })
+          void popupPathMenu({ path: root, isDir: true, onRename: () => set({ renamingProject: true }) })
         }}
         className="flex min-w-0 items-baseline gap-2"
       >
-        <h1 className="truncate text-sm font-medium">{basename(root)}</h1>
+        <ProjectTitle root={root} />
         {main && <span className="truncate text-xs text-muted-foreground/70">{relative(root, main)}</span>}
       </div>
 

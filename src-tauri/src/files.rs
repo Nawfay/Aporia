@@ -229,6 +229,43 @@ pub fn create_dir(path: String) -> Result<(), String> {
     fs::create_dir_all(&path).map_err(|e| e.to_string())
 }
 
+#[tauri::command]
+pub fn rename_project(
+    state: tauri::State<'_, crate::AppState>,
+    root: String,
+    new_name: String,
+) -> Result<String, String> {
+    let trimmed = new_name.trim();
+    if trimmed.is_empty() || trimmed == "." || trimmed == ".." || trimmed.contains('/') || trimmed.contains('\\') {
+        return Err("invalid folder name".into());
+    }
+    let src = Path::new(&root);
+    if !src.is_dir() {
+        return Err("project folder not found".into());
+    }
+    let parent = src.parent().ok_or("cannot rename root directory")?;
+    let dest = parent.join(trimmed);
+    if dest == src {
+        return Ok(root);
+    }
+    let case_only = src
+        .file_name()
+        .and_then(|n| n.to_str())
+        .map(|n| n.eq_ignore_ascii_case(trimmed))
+        .unwrap_or(false);
+    if !case_only && dest.exists() {
+        return Err(format!("a folder named \"{trimmed}\" already exists"));
+    }
+
+    // Drop any active file watcher before renaming so it doesn't emit spurious events.
+    if let Ok(mut slot) = state.watcher.lock() {
+        *slot = None;
+    }
+    fs::rename(src, &dest).map_err(|e| e.to_string())?;
+    let final_path = fs::canonicalize(&dest).unwrap_or(dest);
+    Ok(final_path.to_string_lossy().into_owned())
+}
+
 const TEMPLATE_MAIN: &str = r"\documentclass[11pt]{article}
 \usepackage[margin=1in]{geometry}
 \usepackage{amsmath, amssymb}
