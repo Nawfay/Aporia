@@ -13,13 +13,23 @@ pub struct AppState {
     pub synctex: Mutex<synctex::Cache>,
 }
 
-/// A project folder passed on the command line or via APORIA_PROJECT.
+/// A project folder (or file's parent folder) passed on the CLI or via APORIA_PROJECT.
 #[tauri::command]
 fn initial_project() -> Option<String> {
     std::env::args()
         .skip(1)
+        .filter(|a| !a.starts_with("-psn_"))
         .chain(std::env::var("APORIA_PROJECT").ok())
-        .find(|a| std::path::Path::new(a).is_dir())
+        .find_map(|a| {
+            let canon = std::fs::canonicalize(&a).ok()?;
+            let dir = if canon.is_file() { canon.parent()?.to_path_buf() } else { canon };
+            dir.is_dir().then(|| dir.to_string_lossy().into_owned())
+        })
+}
+
+#[tauri::command]
+fn install_cli() -> Result<String, String> {
+    tools::install_cli()
 }
 
 /// Dev builds forward webview errors here so they show up in the terminal.
@@ -30,11 +40,16 @@ fn log_webview(level: String, message: String) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_process::init());
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    builder
         .manage(AppState::default())
         .invoke_handler(tauri::generate_handler![
             initial_project,
+            install_cli,
             log_webview,
             files::list_tree,
             files::read_text,

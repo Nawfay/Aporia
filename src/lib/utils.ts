@@ -29,10 +29,29 @@ export function ext(p: string) {
 }
 
 const TEXT_EXT = new Set(["tex", "bib", "sty", "cls", "bst", "bbx", "cbx", "def", "cfg", "ltx", "dtx", "txt", "md", "tikz", "csv", "dat"])
-const IMAGE_EXT = new Set(["png", "jpg", "jpeg", "pdf", "eps", "svg", "gif"])
+const IMAGE_EXT = new Set(["png", "jpg", "jpeg", "webp", "pdf", "eps", "svg", "gif"])
+const RASTER_EXT = new Set(["png", "jpg", "jpeg", "webp", "svg", "gif"])
 
 export const isText = (p: string) => TEXT_EXT.has(ext(p))
 export const isImage = (p: string) => IMAGE_EXT.has(ext(p))
+export const isPdf = (p: string) => ext(p) === "pdf"
+export const isPreviewable = (p: string) => isPdf(p) || RASTER_EXT.has(ext(p))
+
+export function imageMime(p: string): string {
+  switch (ext(p)) {
+    case "svg":
+      return "image/svg+xml"
+    case "jpg":
+    case "jpeg":
+      return "image/jpeg"
+    case "webp":
+      return "image/webp"
+    case "gif":
+      return "image/gif"
+    default:
+      return "image/png"
+  }
+}
 
 export function debounce<A extends unknown[]>(fn: (...args: A) => void, ms: number) {
   let t: ReturnType<typeof setTimeout> | undefined

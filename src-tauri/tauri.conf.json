@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Aporia",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "identifier": "homes.nawaf.aporia",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -32,6 +32,7 @@
   },
   "bundle": {
     "active": true,
+    "createUpdaterArtifacts": true,
     "targets": [
       "app",
       "dmg"
@@ -44,5 +45,13 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDRDNjQyQUU5RjA4NzlDNzIKUldSeW5JZnc2U3BrVEFkdCtiZ2lFWDBWOXJ4QjluWTNQMnl0bm1YcEhqNFZ2M2RkbzlyNDVTcHYK",
+      "endpoints": [
+        "https://github.com/Nawfay/Aporia/releases/latest/download/latest.json"
+      ]
+    }
   }
 }

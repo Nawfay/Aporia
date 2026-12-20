@@ -1,6 +1,6 @@
 [package]
 name = "aporia"
-version = "0.1.0"
+version = "0.1.1"
 description = "A LaTeX editor for writing papers"
 license = "MIT"
 edition = "2021"
@@ -19,9 +19,13 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
+tauri-plugin-process = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 notify = "8"
 flate2 = "1"
 regex = "1"
 base64 = "0.22"
+
+[target."cfg(not(any(target_os = \"android\", target_os = \"ios\")))".dependencies]
+tauri-plugin-updater = "2"

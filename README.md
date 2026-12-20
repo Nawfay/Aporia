@@ -16,6 +16,8 @@ Requires [Tectonic](https://tectonic-typesetting.github.io) to compile papers (`
 xattr -cr /Applications/Aporia.app
 ```
 
+To open folders from your terminal (`aporia .`), run **Aporia › Install 'aporia' Command in PATH…** from the menu bar.
+
 ## Development
 
 ```sh

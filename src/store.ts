@@ -18,6 +18,9 @@ type State = {
   tree: Entry[]
   mainFile: string | null
   openFile: string | null
+  /** Non-text file (image or PDF) currently previewed in the left pane. */
+  previewFile: string | null
+  previewVersion: number
   /** Latest content of every text file: the editor buffer if open, disk otherwise. */
   texts: Record<string, string>
   /** Files with external changes that haven't been reviewed yet. */
@@ -58,6 +61,8 @@ export const useStore = create<State>(() => ({
   tree: [],
   mainFile: null,
   openFile: null,
+  previewFile: null,
+  previewVersion: 0,
   texts: {},
   pending: {},
   diffMode: null,

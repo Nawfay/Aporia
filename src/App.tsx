@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react"
 import { Panel, PanelGroup, PanelResizeHandle } from "react-resizable-panels"
 import { CompareView } from "./components/CompareView"
 import { EditorPane } from "./components/EditorPane"
+import { FilePreview } from "./components/FilePreview"
 import { ImageDialog } from "./components/ImageDialog"
 import { PdfViewer } from "./components/PdfViewer"
 import { SidebarColumn } from "./components/Sidebar"
@@ -15,6 +16,7 @@ import { api } from "./lib/api"
 import { isImage } from "./lib/utils"
 import { installMenu } from "./menu"
 import { get, set, toast, useStore } from "./store"
+import { checkForUpdates } from "./updater"
 import { compile, openProject, syncToPdf } from "./workspace"
 
 function useShortcuts() {
@@ -87,6 +89,7 @@ let initialChecked = false
 export default function App() {
   const root = useStore((s) => s.root)
   const comparing = useStore((s) => s.compare !== null)
+  const previewFile = useStore((s) => s.previewFile)
   useShortcuts()
   useImageDrop()
   useCompareCollapse(comparing)
@@ -99,6 +102,7 @@ export default function App() {
       api.initialProject().then((p) => {
         if (p) void openProject(p)
       })
+      setTimeout(() => void checkForUpdates(false), 3000)
     }
   }, [])
 
@@ -117,7 +121,7 @@ export default function App() {
         <SidebarColumn />
         <PanelGroup direction="horizontal" autoSaveId="aporia:panes" className="min-w-0 flex-1">
           <Panel defaultSize={52} minSize={25}>
-            {comparing ? <CompareView /> : <EditorPane />}
+            {comparing ? <CompareView /> : previewFile ? <FilePreview path={previewFile} /> : <EditorPane />}
           </Panel>
           <PanelResizeHandle />
           <Panel defaultSize={48} minSize={20}>

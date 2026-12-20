@@ -1,8 +1,10 @@
+import { getVersion } from "@tauri-apps/api/app"
 import { CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu } from "@tauri-apps/api/menu"
 import { editor } from "./editor/controller"
 import { api } from "./lib/api"
 import { basename, storage } from "./lib/utils"
 import { get, set, setTheme, toast, useStore, type SidebarTab } from "./store"
+import { checkForUpdates } from "./updater"
 import {
   closeProject,
   compareWorkingTree,
@@ -154,12 +156,25 @@ export async function installMenu() {
     return item
   }
 
+  const version = await getVersion().catch(() => "0.1.1")
   const menu = await Menu.new({
     items: [
       await Submenu.new({
         text: "Aporia",
         items: [
-          await PredefinedMenuItem.new({ item: { About: { name: "Aporia", version: "0.1.0" } } }),
+          await PredefinedMenuItem.new({ item: { About: { name: "Aporia", version } } }),
+          await MenuItem.new({
+            text: "Check for Updates…",
+            action: safely(() => checkForUpdates(true)),
+          }),
+          await sep(),
+          await MenuItem.new({
+            text: "Install 'aporia' Command in PATH…",
+            action: safely(async () => {
+              const path = await api.installCli()
+              toast(`installed at ${path}`)
+            }),
+          }),
           await sep(),
           await PredefinedMenuItem.new({ item: "Services" }),
           await sep(),

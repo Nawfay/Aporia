@@ -32,6 +32,7 @@ export type InverseHit = { file: string; line: number }
 
 export const api = {
   initialProject: () => invoke<string | null>("initial_project"),
+  installCli: () => invoke<string>("install_cli"),
   listTree: (root: string) => invoke<Entry[]>("list_tree", { root }),
   readText: (path: string) => invoke<string>("read_text", { path }),
   readTexts: (paths: string[]) => invoke<Record<string, string>>("read_texts", { paths }),

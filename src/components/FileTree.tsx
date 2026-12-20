@@ -2,8 +2,8 @@ import { BookOpen, ChevronRight, File, FileText, Image, Star } from "lucide-reac
 import { useMemo, useState } from "react"
 import type { Entry } from "@/lib/api"
 import { popupPathMenu } from "@/lib/contextMenu"
-import { basename, cn, ext, isImage, isText } from "@/lib/utils"
-import { useStore } from "@/store"
+import { basename, cn, ext, isImage, isPdf, isPreviewable, isText } from "@/lib/utils"
+import { set, useStore } from "@/store"
 import { openFile, setMainFile } from "@/workspace"
 
 type Node = Entry & { children: Node[] }
@@ -23,7 +23,7 @@ function buildTree(entries: Entry[]): Node[] {
 function FileIcon({ path }: { path: string }) {
   const e = ext(path)
   const cls = "h-3.5 w-3.5 shrink-0"
-  if (e === "tex") return <FileText className={cls} />
+  if (e === "tex" || isPdf(path)) return <FileText className={cls} />
   if (e === "bib") return <BookOpen className={cls} />
   if (isImage(path)) return <Image className={cls} />
   return <File className={cls} />
@@ -33,6 +33,7 @@ const STATUS_LABEL: Record<string, string> = { M: "M", A: "A", D: "D", "?": "U",
 
 function Row({ node, depth, collapsed, toggle }: { node: Node; depth: number; collapsed: Set<string>; toggle: (rel: string) => void }) {
   const openPath = useStore((s) => s.openFile)
+  const previewPath = useStore((s) => s.previewFile)
   const main = useStore((s) => s.mainFile)
   const pending = useStore((s) => s.pending[node.path])
   const gitStatus = useStore((s) => s.git?.files.find((f) => f.path === node.path)?.status)
@@ -62,17 +63,24 @@ function Row({ node, depth, collapsed, toggle }: { node: Node; depth: number; co
     )
   }
 
-  const selectable = isText(node.path)
+  const text = isText(node.path)
+  const preview = isPreviewable(node.path)
+  const selectable = text || preview
   const isMain = node.path === main
+  const active = node.path === (previewPath ?? openPath)
+  const onOpen = () => {
+    if (text) void openFile(node.path)
+    else if (preview) set({ previewFile: node.path, compare: null })
+  }
   return (
     <div
-      onClick={() => selectable && void openFile(node.path)}
+      onClick={onOpen}
       onContextMenu={onContextMenu}
       style={{ paddingLeft: 8 + depth * 12 + 20 }}
       className={cn(
         "group flex h-7 items-center gap-1.5 rounded-md pr-2 text-sm",
         selectable ? "cursor-pointer hover:bg-accent" : "text-muted-foreground/60",
-        node.path === openPath ? "bg-accent text-foreground" : selectable && "text-muted-foreground hover:text-foreground",
+        active ? "bg-accent text-foreground" : selectable && "text-muted-foreground hover:text-foreground",
       )}
     >
       <FileIcon path={node.path} />

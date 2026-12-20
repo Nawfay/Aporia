@@ -45,6 +45,8 @@ export async function openProject(root: string) {
     texts,
     mainFile,
     openFile: null,
+    previewFile: null,
+    previewVersion: 0,
     pending: {},
     diffMode: null,
     diagnostics: [],
@@ -78,11 +80,12 @@ export function closeProject() {
   unlisten?.()
   unlisten = null
   editor.reset({})
-  set({ root: null, tree: [], texts: {}, mainFile: null, openFile: null, pdfPath: null, compare: null })
+  set({ root: null, tree: [], texts: {}, mainFile: null, openFile: null, previewFile: null, pdfPath: null, compare: null })
 }
 
 export async function openFile(path: string, line?: number) {
   if (!isText(path)) return
+  if (get().previewFile || get().compare) set({ previewFile: null, compare: null })
   await editor.open(path, line)
   const root = get().root
   if (root) storage.set(`aporia:last:${root}`, path)
@@ -137,6 +140,10 @@ async function onFsChanged(paths: string[]) {
   if (structural) void refreshTree()
 
   const binaryChanged = paths.some((p) => !isText(p))
+  const preview = get().previewFile
+  if (preview && paths.includes(preview)) {
+    set({ previewVersion: get().previewVersion + 1 })
+  }
   if (textChanged || binaryChanged) scheduleCompile()
   refreshGitSoon()
 }
