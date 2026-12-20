@@ -1,0 +1,368 @@
+import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog"
+import { editor } from "./editor/controller"
+import { api } from "./lib/api"
+import { detectMain, flatten } from "./lib/latex"
+import { basename, debounce, dirname, ext, isText, relative, storage } from "./lib/utils"
+import { get, set, toast, type ImageSource } from "./store"
+
+const RECENTS = "aporia:recent"
+const MAX_RECENTS = 8
+
+let unlisten: (() => void) | null = null
+
+export function recentProjects(): string[] {
+  return storage.get<string[]>(RECENTS, [])
+}
+
+function rememberProject(root: string) {
+  storage.set(RECENTS, [root, ...recentProjects().filter((r) => r !== root)].slice(0, MAX_RECENTS))
+}
+
+export function forgetProject(root: string) {
+  storage.set(
+    RECENTS,
+    recentProjects().filter((r) => r !== root),
+  )
+}
+
+export async function pickFolder(title: string) {
+  const dir = await openDialog({ directory: true, multiple: false, title })
+  return typeof dir === "string" ? dir : null
+}
+
+export async function openProject(root: string) {
+  const tree = await api.listTree(root)
+  const textPaths = tree.filter((e) => !e.isDir && isText(e.path)).map((e) => e.path)
+  const texts = await api.readTexts(textPaths)
+
+  editor.reset(texts)
+  const savedMain = storage.get<string | null>(`aporia:main:${root}`, null)
+  const mainFile = savedMain && texts[savedMain] !== undefined ? savedMain : detectMain(root, texts)
+
+  set({
+    root,
+    tree,
+    texts,
+    mainFile,
+    openFile: null,
+    pending: {},
+    diffMode: null,
+    diagnostics: [],
+    compileStatus: "idle",
+    compileMs: null,
+    compileOutput: "",
+    pdfPath: null,
+    synctexPath: null,
+    syncTarget: null,
+    git: null,
+    log: [],
+    compare: null,
+    imageInsert: null,
+  })
+  rememberProject(root)
+
+  unlisten?.()
+  unlisten = await api.onFsChanged((paths) => void onFsChanged(paths))
+  await api.watchProject(root)
+
+  const last = storage.get<string | null>(`aporia:last:${root}`, null)
+  const first = last && texts[last] !== undefined ? last : mainFile
+  if (first) await openFile(first)
+
+  api.tectonicPath().then((p) => set({ tectonicMissing: !p }))
+  void refreshGit()
+  if (mainFile) void compile()
+}
+
+export function closeProject() {
+  unlisten?.()
+  unlisten = null
+  editor.reset({})
+  set({ root: null, tree: [], texts: {}, mainFile: null, openFile: null, pdfPath: null, compare: null })
+}
+
+export async function openFile(path: string, line?: number) {
+  if (!isText(path)) return
+  await editor.open(path, line)
+  const root = get().root
+  if (root) storage.set(`aporia:last:${root}`, path)
+}
+
+export function setMainFile(path: string) {
+  const root = get().root
+  if (!root) return
+  storage.set(`aporia:main:${root}`, path)
+  set({ mainFile: path })
+  void compile()
+}
+
+export async function createFile(path: string) {
+  await api.createFile(path)
+  await refreshTree()
+  editor.handleExternal({ [path]: "" })
+  set({ texts: { ...get().texts, [path]: "" } })
+  await openFile(path)
+}
+
+export async function createFolder(path: string) {
+  await api.createDir(path)
+  await refreshTree()
+}
+
+export async function refreshTree() {
+  const root = get().root
+  if (root) set({ tree: await api.listTree(root) })
+}
+
+async function onFsChanged(paths: string[]) {
+  const root = get().root
+  if (!root) return
+  const textPaths = paths.filter(isText)
+  const contents = await api.readTexts(textPaths)
+  const changes: Record<string, string | null> = {}
+  for (const p of textPaths) changes[p] = contents[p] ?? null
+
+  const textChanged = editor.handleExternal(changes)
+  if (textChanged) {
+    const texts = { ...get().texts }
+    for (const [p, c] of Object.entries(changes)) {
+      if (c === null) delete texts[p]
+      else texts[p] = editor.liveText(p) ?? c
+    }
+    set({ texts })
+  }
+
+  const known = new Set(get().tree.map((e) => e.path))
+  const structural = paths.some((p) => !known.has(p) || changes[p] === null)
+  if (structural) void refreshTree()
+
+  const binaryChanged = paths.some((p) => !isText(p))
+  if (textChanged || binaryChanged) scheduleCompile()
+  refreshGitSoon()
+}
+
+// ---------- compile ----------
+
+let compiling = false
+let queued = false
+let compileTimer: ReturnType<typeof setTimeout> | undefined
+
+export function scheduleCompile(delay = 300) {
+  if (!get().autoCompile) return
+  clearTimeout(compileTimer)
+  compileTimer = setTimeout(() => void compile(), delay)
+}
+
+export async function compile() {
+  clearTimeout(compileTimer)
+  const { root, mainFile } = get()
+  if (!root || !mainFile) return
+  if (compiling) {
+    queued = true
+    return
+  }
+  compiling = true
+  set({ compileStatus: "running" })
+  try {
+    await editor.flush()
+    const r = await api.compile(root, mainFile)
+    set({
+      compileStatus: r.ok ? "ok" : "error",
+      compileMs: r.durationMs,
+      diagnostics: r.diagnostics,
+      compileOutput: r.output,
+      ...(r.pdf ? { pdfPath: r.pdf, synctexPath: r.synctex ?? null, pdfVersion: get().pdfVersion + 1 } : {}),
+    })
+    if (!r.ok) set({ showProblems: true })
+  } catch (e) {
+    set({
+      compileStatus: "error",
+      diagnostics: [{ severity: "error", message: String(e) }],
+      showProblems: true,
+    })
+  } finally {
+    compiling = false
+    editor.applyDiagnostics()
+    if (queued) {
+      queued = false
+      void compile()
+    }
+  }
+}
+
+editor.onSaved = () => {
+  scheduleCompile()
+  refreshGitSoon()
+}
+
+// ---------- synctex ----------
+
+export async function syncToPdf() {
+  const { synctexPath, mainFile, openFile, cursor } = get()
+  if (!synctexPath || !mainFile || !openFile) return
+  const hit = await api.synctexForward(synctexPath, mainFile, openFile, cursor.line)
+  if (hit) set({ syncTarget: { ...hit, nonce: Date.now() } })
+}
+
+export async function syncToSource(page: number, x: number, y: number) {
+  const { synctexPath, mainFile } = get()
+  if (!synctexPath || !mainFile) return
+  const hit = await api.synctexInverse(synctexPath, mainFile, page, x, y)
+  if (hit) await openFile(hit.file, hit.line)
+}
+
+// ---------- git ----------
+
+export async function refreshGit() {
+  const root = get().root
+  if (!root) return
+  const [git, log] = await Promise.all([api.gitStatus(root), api.gitLog(root)])
+  if (get().root === root) set({ git, log })
+}
+
+const refreshGitSoon = debounce(() => void refreshGit(), 600)
+
+export async function gitAction(action: "commit" | "push" | "pull" | "init", message = "") {
+  const root = get().root
+  if (!root) throw new Error("no project")
+  await editor.flush()
+  try {
+    if (action === "commit") await api.gitCommit(root, message)
+    else if (action === "push") await api.gitPush(root)
+    else if (action === "pull") await api.gitPull(root)
+    else await api.gitInit(root)
+  } finally {
+    await refreshGit()
+  }
+}
+
+export function compareCommit(hash: string) {
+  set({ compare: { from: `${hash}^`, to: hash, file: null, split: get().compare?.split ?? false } })
+}
+
+export function compareWorkingTree() {
+  set({ compare: { from: "HEAD", to: null, file: null, split: get().compare?.split ?? false } })
+}
+
+// ---------- export ----------
+
+export type ExportOptions = { withHash: boolean; reveal: boolean }
+export const exportOptions = () => storage.get<ExportOptions>("aporia:export", { withHash: false, reveal: true })
+export const setExportOptions = (o: ExportOptions) => storage.set("aporia:export", o)
+
+function exportName(extension: string) {
+  const { root, log, git } = get()
+  const opts = exportOptions()
+  let name = basename(root ?? "paper")
+  if (opts.withHash && log[0]) name += `-${log[0].hash}${git && git.files.length > 0 ? "-modified" : ""}`
+  return `${name}.${extension}`
+}
+
+async function finishExport(dest: string) {
+  if (exportOptions().reveal) await api.reveal(dest)
+  toast(`exported ${basename(dest)}`)
+}
+
+async function freshBuild() {
+  await compile()
+  const { compileStatus, pdfPath } = get()
+  if (compileStatus !== "ok" || !pdfPath) throw new Error("the paper doesn't compile right now — fix the errors first")
+  return pdfPath
+}
+
+export async function exportPdf() {
+  const pdf = await freshBuild()
+  const dest = await saveDialog({ defaultPath: exportName("pdf"), filters: [{ name: "PDF", extensions: ["pdf"] }] })
+  if (!dest) return
+  await api.copyFile(pdf, dest)
+  await finishExport(dest)
+}
+
+export async function exportSourceZip() {
+  await freshBuild()
+  const { root, mainFile } = get()
+  const dest = await saveDialog({ defaultPath: exportName("zip"), filters: [{ name: "Zip archive", extensions: ["zip"] }] })
+  if (!dest || !root || !mainFile) return
+  await api.exportSourceZip(root, mainFile, dest)
+  await finishExport(dest)
+}
+
+export async function exportFlatTex() {
+  await freshBuild()
+  const { root, mainFile, texts } = get()
+  if (!root || !mainFile) return
+  const stem = basename(mainFile).replace(/\.tex$/, "")
+  const bbl = await api.readText(`${root}/build/${stem}.bbl`).catch(() => null)
+  const dest = await saveDialog({ defaultPath: exportName("tex"), filters: [{ name: "LaTeX", extensions: ["tex"] }] })
+  if (!dest) return
+  await api.writeText(dest, flatten(mainFile, texts, bbl))
+  await finishExport(dest)
+}
+
+// ---------- images ----------
+
+export const LATEX_IMAGE_EXT = ["png", "jpg", "jpeg", "pdf", "eps"]
+
+export function imageExt(source: ImageSource) {
+  return source.kind === "bytes" ? source.ext : ext(source.path)
+}
+
+/** Folder that \includegraphics paths are relative to. */
+function docDir() {
+  const { root, mainFile } = get()
+  return mainFile ? dirname(mainFile) : root!
+}
+
+export function figuresDir() {
+  return `${docDir()}/figures`
+}
+
+export function suggestImageName(source: ImageSource) {
+  const raw = source.kind === "file" ? basename(source.path).replace(/\.[^.]+$/, "") : source.name.replace(/\.[^.]+$/, "")
+  const clean = raw
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+  if (clean && clean !== "image") return clean
+  const taken = get().tree.filter((e) => e.path.startsWith(figuresDir() + "/figure-")).length
+  return `figure-${taken + 1}`
+}
+
+export async function insertImage(opts: {
+  source: ImageSource
+  pos: number | null
+  name: string
+  caption: string
+  width: string
+  asFigure: boolean
+}) {
+  const { root, mainFile, texts } = get()
+  if (!root) return
+  const { source } = opts
+  const extension = imageExt(source)
+  let dest = `${figuresDir()}/${opts.name}.${extension}`
+  if (source.kind === "file" && source.path.startsWith(root + "/")) {
+    dest = source.path // already in the project; just reference it
+  } else {
+    if (await api.pathExists(dest)) throw new Error(`figures/${opts.name}.${extension} already exists`)
+    if (source.kind === "bytes") await api.writeBase64(dest, source.data)
+    else await api.copyFile(source.path, dest)
+  }
+
+  const path = relative(docDir(), dest)
+  const width = opts.width === "1" ? "\\linewidth" : `${opts.width}\\linewidth`
+  const graphic = `\\includegraphics[width=${width}]{${path}}`
+  if (opts.asFigure) {
+    const head = `\\begin{figure}[t]\n  \\centering\n  ${graphic}\n  \\caption{`
+    const text = `${head}${opts.caption}}\n  \\label{fig:${opts.name}}\n\\end{figure}`
+    editor.insertBlock(text, opts.pos, opts.caption ? text.length : head.length)
+  } else {
+    editor.insertBlock(graphic, opts.pos)
+  }
+
+  if (mainFile && !/\\usepackage(\[[^\]]*\])?\{[^}]*\bgraphicx\b/.test(texts[mainFile] ?? "")) {
+    await editor.applyEdit(mainFile, (t) => t.replace(/(\\documentclass[^\n]*\n)/, "$1\\usepackage{graphicx}\n"))
+    toast("added \\usepackage{graphicx} to the preamble")
+  }
+  await refreshTree()
+}

@@ -1,0 +1,73 @@
+import { invoke } from "@tauri-apps/api/core"
+import { listen } from "@tauri-apps/api/event"
+
+export type Entry = { path: string; rel: string; isDir: boolean }
+
+export type Severity = "error" | "warning" | "info"
+export type Diagnostic = { severity: Severity; file?: string; line?: number; message: string }
+
+export type CompileResult = {
+  ok: boolean
+  pdf?: string
+  synctex?: string
+  durationMs: number
+  diagnostics: Diagnostic[]
+  output: string
+}
+
+export type GitFile = { path: string; status: string }
+export type GitStatus = {
+  isRepo: boolean
+  branch?: string
+  upstream?: string
+  ahead: number
+  behind: number
+  hasRemote: boolean
+  files: GitFile[]
+}
+export type Commit = { hash: string; subject: string; when: string; author: string }
+
+export type ForwardHit = { page: number; x: number; y: number; width: number; height: number }
+export type InverseHit = { file: string; line: number }
+
+export const api = {
+  initialProject: () => invoke<string | null>("initial_project"),
+  listTree: (root: string) => invoke<Entry[]>("list_tree", { root }),
+  readText: (path: string) => invoke<string>("read_text", { path }),
+  readTexts: (paths: string[]) => invoke<Record<string, string>>("read_texts", { paths }),
+  writeText: (path: string, content: string) => invoke<void>("write_text", { path, content }),
+  readBinary: (path: string) => invoke<ArrayBuffer>("read_binary", { path }),
+  writeBase64: (path: string, data: string) => invoke<void>("write_base64", { path, data }),
+  copyFile: (from: string, to: string) => invoke<void>("copy_file", { from, to }),
+  pathExists: (path: string) => invoke<boolean>("path_exists", { path }),
+  reveal: (path: string) => invoke<void>("reveal", { path }),
+  copyText: (text: string) => invoke<void>("copy_text", { text }),
+  exportSourceZip: (root: string, main: string, dest: string) =>
+    invoke<void>("export_source_zip", { root, main, dest }),
+  createFile: (path: string) => invoke<void>("create_file", { path }),
+  createDir: (path: string) => invoke<void>("create_dir", { path }),
+  newProject: (dir: string) => invoke<string>("new_project", { dir }),
+
+  compile: (root: string, main: string) => invoke<CompileResult>("compile", { root, main }),
+  tectonicPath: () => invoke<string | null>("tectonic_path"),
+
+  synctexForward: (synctex: string, main: string, file: string, line: number) =>
+    invoke<ForwardHit | null>("synctex_forward", { synctex, main, file, line }),
+  synctexInverse: (synctex: string, main: string, page: number, x: number, y: number) =>
+    invoke<InverseHit | null>("synctex_inverse", { synctex, main, page, x, y }),
+
+  gitStatus: (root: string) => invoke<GitStatus>("git_status", { root }),
+  gitShowHead: (root: string, path: string) => invoke<string | null>("git_show_head", { root, path }),
+  gitShowFile: (root: string, rev: string, path: string) =>
+    invoke<string | null>("git_show_file", { root, rev, path }),
+  gitDiffFiles: (root: string, from: string, to: string | null) =>
+    invoke<GitFile[]>("git_diff_files", { root, from, to }),
+  gitCommit: (root: string, message: string) => invoke<string>("git_commit", { root, message }),
+  gitLog: (root: string) => invoke<Commit[]>("git_log", { root }),
+  gitPush: (root: string) => invoke<string>("git_push", { root }),
+  gitPull: (root: string) => invoke<string>("git_pull", { root }),
+  gitInit: (root: string) => invoke<void>("git_init", { root }),
+
+  watchProject: (root: string) => invoke<void>("watch_project", { root }),
+  onFsChanged: (cb: (paths: string[]) => void) => listen<string[]>("fs-changed", (e) => cb(e.payload)),
+}

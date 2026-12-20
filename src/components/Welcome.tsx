@@ -1,0 +1,117 @@
+import { X } from "lucide-react"
+import { useState } from "react"
+import markWireframeDark from "@/assets/mark-wireframe-dark.svg"
+import markWireframeLight from "@/assets/mark-wireframe-light.svg"
+import { ThemeToggle } from "./ThemeToggle"
+import { forgetProject, openProject, pickFolder, recentProjects } from "@/workspace"
+import { api } from "@/lib/api"
+import { basename, mod } from "@/lib/utils"
+import { useStore } from "@/store"
+
+export function Welcome() {
+  const [recents, setRecents] = useState(recentProjects)
+  const [error, setError] = useState<string | null>(null)
+  const tectonicMissing = useStore((s) => s.tectonicMissing)
+  const dark = useStore((s) => s.dark)
+
+  const run = async (fn: () => Promise<void>) => {
+    setError(null)
+    try {
+      await fn()
+    } catch (e) {
+      setError(String(e))
+    }
+  }
+
+  const open = () =>
+    run(async () => {
+      const dir = await pickFolder("Open a paper")
+      if (dir) await openProject(dir)
+    })
+
+  const create = () =>
+    run(async () => {
+      const dir = await pickFolder("Choose a folder for the new paper")
+      if (!dir) return
+      await api.newProject(dir)
+      await openProject(dir)
+    })
+
+  return (
+    <div className="flex h-full flex-col">
+      <div data-tauri-drag-region className="flex h-11 shrink-0 items-center justify-end px-3">
+        <ThemeToggle />
+      </div>
+
+      <div className="flex flex-1 items-center justify-center px-6 pb-16">
+        <div className="flex w-full max-w-sm flex-col items-center text-center">
+          <img
+            src={dark ? markWireframeDark : markWireframeLight}
+            alt="Aporia"
+            draggable={false}
+            className="mb-5 h-28 w-28 select-none opacity-95"
+          />
+
+          <h1 className="text-xl font-medium tracking-tight">Aporia</h1>
+          <p className="mt-2.5 max-w-xs text-sm leading-relaxed text-muted-foreground">
+            Open a LaTeX folder or start a new paper with git tracking and live PDF preview.
+          </p>
+
+          <div className="mt-6 flex items-center justify-center gap-2.5">
+            <button
+              onClick={open}
+              className="inline-flex items-center gap-2 rounded-lg border bg-muted/40 px-3.5 py-2 text-sm text-foreground transition-colors hover:bg-accent"
+            >
+              <span>Open folder</span>
+              <kbd className="rounded border px-1.5 py-0.5 font-mono text-[10px] leading-none text-muted-foreground/70">
+                {mod}O
+              </kbd>
+            </button>
+            <button
+              onClick={create}
+              className="inline-flex items-center gap-2 rounded-lg border bg-muted/40 px-3.5 py-2 text-sm text-foreground transition-colors hover:bg-accent"
+            >
+              <span>New paper</span>
+              <kbd className="rounded border px-1.5 py-0.5 font-mono text-[10px] leading-none text-muted-foreground/70">
+                ⇧{mod}N
+              </kbd>
+            </button>
+          </div>
+
+          {recents.length > 0 && (
+            <div className="mt-8 w-full border-t pt-4 text-left">
+              <p className="pb-1.5 text-[11px] uppercase tracking-wider text-muted-foreground/60">Recent</p>
+              <div className="space-y-0.5">
+                {recents.map((r) => (
+                  <div key={r} className="group -mx-2 flex items-center rounded-md px-2 py-1.5 hover:bg-accent">
+                    <button className="flex min-w-0 flex-1 items-baseline gap-2 text-left" onClick={() => run(() => openProject(r))}>
+                      <span className="shrink-0 text-sm">{basename(r)}</span>
+                      <span className="truncate text-xs text-muted-foreground/60">{r.replace(/^\/Users\/[^/]+/, "~")}</span>
+                    </button>
+                    <button
+                      title="Remove from recents"
+                      className="invisible ml-2 text-muted-foreground/60 hover:text-foreground group-hover:visible"
+                      onClick={() => {
+                        forgetProject(r)
+                        setRecents(recentProjects())
+                      }}
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {tectonicMissing && (
+            <p className="mt-6 text-xs text-warning">
+              Tectonic isn&apos;t installed, so papers can&apos;t compile. Run <code className="font-mono">brew install tectonic</code>.
+            </p>
+          )}
+          {error && <p className="mt-4 text-xs text-destructive">{error}</p>}
+        </div>
+      </div>
+    </div>
+  )
+}
