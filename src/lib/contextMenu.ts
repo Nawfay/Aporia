@@ -1,8 +1,9 @@
-import { Menu, MenuItem, PredefinedMenuItem } from "@tauri-apps/api/menu"
+import { Menu, MenuItem, PredefinedMenuItem, Submenu } from "@tauri-apps/api/menu"
 import { api } from "@/lib/api"
-import { copyToClipboard, ext, isMac, isPreviewable, isText } from "@/lib/utils"
-import { openInRightPane, set, toast } from "@/store"
-import { setMainFile } from "@/workspace"
+import { getKeybind } from "@/lib/keybinds"
+import { basename, copyToClipboard, dirname, ext, isMac, isPreviewable, isText } from "@/lib/utils"
+import { get, openInRightPane, set, toast } from "@/store"
+import { deleteEntry, moveEntry, setMainFile } from "@/workspace"
 
 let activeMenu: Menu | null = null
 
@@ -21,7 +22,9 @@ export async function popupPathMenu(opts: PathMenuOpts) {
   activeMenu = null
   if (prev) void prev.close().catch(() => {})
 
-  const items: (MenuItem | PredefinedMenuItem)[] = []
+  const items: (MenuItem | PredefinedMenuItem | Submenu)[] = []
+  const root = get().root
+  const isEntry = !!rel && !!root && path !== root
 
   if (onRename) {
     items.push(
@@ -55,6 +58,54 @@ export async function popupPathMenu(opts: PathMenuOpts) {
       }),
       await PredefinedMenuItem.new({ item: "Separator" }),
     )
+  }
+
+  if (isEntry) {
+    items.push(
+      await MenuItem.new({
+        text: "Rename…",
+        action: () => set({ sidebarTab: "files", sidebarOpen: true, renamingPath: path }),
+      }),
+    )
+
+    // Build "Move to ▸" submenu with Project Root + every valid destination folder
+    const curParent = dirname(path)
+    const folders = get().tree.filter(
+      (e) =>
+        e.isDir &&
+        e.path !== curParent &&
+        e.path !== path &&
+        !(isDir && e.path.startsWith(path + "/")),
+    )
+    const moveTargets: MenuItem[] = []
+    if (curParent !== root) {
+      moveTargets.push(
+        await MenuItem.new({
+          text: `${basename(root)} (root)`,
+          action: () => {
+            void moveEntry(path, `${root}/${basename(path)}`, isDir)
+              .then(() => toast(`moved to ${basename(root)}`))
+              .catch((e) => toast(String(e).replace(/^Error: /, "")))
+          },
+        }),
+      )
+    }
+    for (const f of folders) {
+      moveTargets.push(
+        await MenuItem.new({
+          text: f.rel,
+          action: () => {
+            void moveEntry(path, `${f.path}/${basename(path)}`, isDir)
+              .then(() => toast(`moved to ${f.rel}`))
+              .catch((e) => toast(String(e).replace(/^Error: /, "")))
+          },
+        }),
+      )
+    }
+    if (moveTargets.length > 0) {
+      items.push(await Submenu.new({ text: "Move to", items: moveTargets }))
+    }
+    items.push(await PredefinedMenuItem.new({ item: "Separator" }))
   }
 
   items.push(
@@ -95,6 +146,120 @@ export async function popupPathMenu(opts: PathMenuOpts) {
       }),
     )
   }
+
+  if (isEntry) {
+    items.push(
+      await PredefinedMenuItem.new({ item: "Separator" }),
+      await MenuItem.new({
+        text: isDir ? "Delete Folder…" : "Delete…",
+        action: () => {
+          void deleteEntry(path, isDir).catch((e) => toast(String(e).replace(/^Error: /, "")))
+        },
+      }),
+    )
+  }
+
+  const menu = await Menu.new({ items })
+  activeMenu = menu
+  await menu.popup()
+}
+
+/** Native OS right-click menu inside the text editor (useful writing/editing actions only, no WebKit clutter). */
+export async function popupEditorMenu(opts: {
+  hasSelection: boolean
+  isTex: boolean
+  hasSynctex: boolean
+  onSaveBlurb: () => void
+  onWrap: (cmd: "textbf" | "textit" | "texttt") => void
+  onToggleComment: () => void
+  onFind: () => void
+  onSyncToPdf: () => void
+}) {
+  const prev = activeMenu
+  activeMenu = null
+  if (prev) void prev.close().catch(() => {})
+
+  const items: (MenuItem | PredefinedMenuItem)[] = [
+    await MenuItem.new({
+      text: opts.hasSelection ? "Save Selection as Blurb" : "Save Line as Blurb",
+      accelerator: getKeybind("saveBlurb"),
+      action: opts.onSaveBlurb,
+    }),
+  ]
+
+  if (opts.isTex) {
+    items.push(await PredefinedMenuItem.new({ item: "Separator" }))
+    if (opts.hasSelection) {
+      items.push(
+        await MenuItem.new({ text: "Bold", accelerator: "CmdOrCtrl+B", action: () => opts.onWrap("textbf") }),
+        await MenuItem.new({ text: "Italic", accelerator: "CmdOrCtrl+I", action: () => opts.onWrap("textit") }),
+        await MenuItem.new({ text: "Monospace", action: () => opts.onWrap("texttt") }),
+      )
+    }
+    items.push(await MenuItem.new({ text: "Toggle Comment", action: opts.onToggleComment }))
+  }
+
+  items.push(
+    await PredefinedMenuItem.new({ item: "Separator" }),
+    await PredefinedMenuItem.new({ item: "Cut" }),
+    await PredefinedMenuItem.new({ item: "Copy" }),
+    await PredefinedMenuItem.new({ item: "Paste" }),
+    await PredefinedMenuItem.new({ item: "Separator" }),
+    await PredefinedMenuItem.new({ item: "Undo" }),
+    await PredefinedMenuItem.new({ item: "Redo" }),
+    await PredefinedMenuItem.new({ item: "SelectAll" }),
+    await PredefinedMenuItem.new({ item: "Separator" }),
+    await MenuItem.new({
+      text: "Find and Replace…",
+      accelerator: getKeybind("find"),
+      action: opts.onFind,
+    }),
+  )
+
+  if (opts.hasSynctex) {
+    items.push(
+      await MenuItem.new({
+        text: "Show in PDF",
+        accelerator: getKeybind("syncToPdf"),
+        action: opts.onSyncToPdf,
+      }),
+    )
+  }
+
+  const menu = await Menu.new({ items })
+  activeMenu = menu
+  await menu.popup()
+}
+
+/** Native OS context menu on the top-bar terminal button. */
+export async function popupTerminalMenu(opts: {
+  open: boolean
+  count: number
+  onToggle: () => void
+  onNew: () => void
+  onKillAll: () => void
+}) {
+  const prev = activeMenu
+  activeMenu = null
+  if (prev) void prev.close().catch(() => {})
+
+  const items: (MenuItem | PredefinedMenuItem)[] = [
+    await MenuItem.new({
+      text: opts.open ? "Hide Terminal" : "Show Terminal",
+      accelerator: getKeybind("toggleTerminal"),
+      action: opts.onToggle,
+    }),
+    await MenuItem.new({
+      text: "New Terminal",
+      action: opts.onNew,
+    }),
+    await PredefinedMenuItem.new({ item: "Separator" }),
+    await MenuItem.new({
+      text: opts.count > 1 ? `Kill All Terminals (${opts.count})` : "Kill All Terminals",
+      enabled: opts.count > 0,
+      action: opts.onKillAll,
+    }),
+  ]
 
   const menu = await Menu.new({ items })
   activeMenu = menu

@@ -5,6 +5,7 @@ import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url"
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { api } from "@/lib/api"
+import { formatAccelerator, useKeybinds } from "@/lib/keybinds"
 import { cn, mod, storage } from "@/lib/utils"
 import { set, useStore } from "@/store"
 import { syncToPdf, syncToSource } from "@/workspace"
@@ -117,6 +118,7 @@ export function PdfViewer() {
   const status = useStore((s) => s.compileStatus)
   const syncTarget = useStore((s) => s.syncTarget)
   const invert = useStore((s) => s.pdfInvert)
+  const keybinds = useKeybinds()
   const hasSynctex = useStore((s) => !!s.synctexPath)
 
   const scroller = useRef<HTMLDivElement>(null)
@@ -244,7 +246,7 @@ export function PdfViewer() {
         </span>
         {status === "running" && <Loader2 className="h-3 w-3 animate-spin text-muted-foreground" />}
         <div className="ml-auto flex items-center gap-0.5">
-          <Button size="icon-sm" onClick={() => void syncToPdf()} disabled={!hasSynctex} title={`Show cursor position in PDF (${mod}J)`}>
+          <Button size="icon-sm" onClick={() => void syncToPdf()} disabled={!hasSynctex} title={`Show cursor position in PDF (${formatAccelerator(keybinds.syncToPdf)})`}>
             <Crosshair className="!size-3.5" />
           </Button>
           <Button

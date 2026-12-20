@@ -1,12 +1,15 @@
 import { setDiagnostics, type Diagnostic as LintDiagnostic } from "@codemirror/lint"
 import { diff, getChunks, getOriginalDoc, goToNextChunk, goToPreviousChunk } from "@codemirror/merge"
 import { openSearchPanel } from "@codemirror/search"
-import { Annotation, Compartment, EditorState, type ChangeSpec, type Extension } from "@codemirror/state"
+import { Annotation, Compartment, EditorSelection, EditorState, type ChangeSpec, type Extension } from "@codemirror/state"
 import { EditorView, type ViewUpdate } from "@codemirror/view"
 import { api } from "../lib/api"
+import { addBlurb, getBlurbStack, onBlurbsChange, recordSwap } from "../lib/blurbs"
 import { countWords } from "../lib/latex"
-import { get, set, setPending } from "../store"
+import { get, set, setPending, toast, useStore } from "../store"
+import { refreshBlurbsEffect } from "./blurbs"
 import { baseExtensions, headDiff, reviewDiff } from "./extensions"
+import { historyTag } from "./history"
 
 type Mode = "review" | "head"
 
@@ -34,6 +37,149 @@ class EditorController {
   private saveTimers = new Map<string, ReturnType<typeof setTimeout>>()
   private textTimer: ReturnType<typeof setTimeout> | undefined
   onSaved: (path: string) => void = () => {}
+
+  constructor() {
+    onBlurbsChange(() => this.refreshBlurbs())
+    useStore.subscribe((s, prev) => {
+      if (s.openBlurbId !== prev.openBlurbId) {
+        this.refreshBlurbs()
+      }
+    })
+  }
+
+  refreshBlurbs() {
+    if (!this.view) return
+    this.view.dispatch({ effects: refreshBlurbsEffect.of(Date.now()) })
+  }
+
+  getLinesText(fromLine: number, toLine: number): string {
+    const view = this.view
+    if (!view) return ""
+    const doc = view.state.doc
+    const from = Math.max(1, Math.min(fromLine, doc.lines))
+    const to = Math.max(from, Math.min(toLine, doc.lines))
+    return doc.sliceString(doc.line(from).from, doc.line(to).to)
+  }
+
+  hasSelection(): boolean {
+    const view = this.view
+    return !!view && !view.state.selection.main.empty
+  }
+
+  wrapSelection(cmd: "textbf" | "textit" | "texttt") {
+    const view = this.view
+    if (!view) return
+    view.dispatch(
+      view.state.changeByRange((range) => {
+        const text = view.state.sliceDoc(range.from, range.to)
+        const open = `\\${cmd}{`
+        return {
+          changes: { from: range.from, to: range.to, insert: `${open}${text}}` },
+          range: range.empty
+            ? EditorSelection.cursor(range.from + open.length)
+            : EditorSelection.range(range.from + open.length, range.to + open.length),
+        }
+      }),
+    )
+    view.focus()
+  }
+
+  toggleComment() {
+    const view = this.view
+    if (!view) return
+    const doc = view.state.doc
+    const sel = view.state.selection.main
+    const fromLine = doc.lineAt(sel.from).number
+    const toPos = sel.to > sel.from && doc.lineAt(sel.to).from === sel.to ? sel.to - 1 : sel.to
+    const toLine = doc.lineAt(toPos).number
+    const lines = []
+    for (let l = fromLine; l <= toLine; l++) lines.push(doc.line(l))
+    const allCommented = lines.every((line) => /^\s*%/.test(line.text))
+    const changes: ChangeSpec[] = lines.map((line) => {
+      if (allCommented) {
+        const m = line.text.match(/^(\s*)%\s?/)
+        if (!m) return { from: line.from, to: line.from, insert: "" }
+        return { from: line.from + m[1].length, to: line.from + m[0].length, insert: "" }
+      }
+      return { from: line.from, to: line.from, insert: "% " }
+    })
+    view.dispatch({ changes })
+    view.focus()
+  }
+
+  saveSelectionAsBlurb() {
+    const view = this.view
+    const root = get().root
+    if (!view || !this.path || !root) return
+    const sel = view.state.selection.main
+    const doc = view.state.doc
+    const fromLine = doc.lineAt(sel.from).number
+    // If selection ends at column 0 of the next line, don't pull that trailing empty line into the group.
+    const toPos = sel.to > sel.from && doc.lineAt(sel.to).from === sel.to ? sel.to - 1 : sel.to
+    const toLine = doc.lineAt(toPos).number
+    const text = doc.sliceString(doc.line(fromLine).from, doc.line(toLine).to)
+    if (!text.trim()) {
+      toast("select some text to save as a blurb")
+      return
+    }
+    const stack = addBlurb(root, this.path, fromLine, toLine, text)
+    const range = stack.fromLine === stack.toLine ? `line ${stack.fromLine}` : `lines ${stack.fromLine}–${stack.toLine}`
+    toast(`saved blurb (${range})`)
+  }
+
+  snapshotStack(stackId: string) {
+    const root = get().root
+    const stack = getBlurbStack(stackId)
+    if (!root || !this.path || !stack) return
+    const text = this.getLinesText(stack.fromLine, stack.toLine)
+    if (!text.trim()) return
+    addBlurb(root, this.path, stack.fromLine, stack.toLine, text)
+    toast("saved new blurb version")
+  }
+
+  swapBlurb(stackId: string, itemId: string) {
+    const view = this.view
+    const stack = getBlurbStack(stackId)
+    if (!view || !stack) return
+    const item = stack.items.find((it) => it.id === itemId)
+    if (!item) return
+    const doc = view.state.doc
+    const from = Math.max(1, Math.min(stack.fromLine, doc.lines))
+    const to = Math.max(from, Math.min(stack.toLine, doc.lines))
+    const startPos = doc.line(from).from
+    const endPos = doc.line(to).to
+    const currentText = doc.sliceString(startPos, endPos)
+    if (currentText === item.text) return
+
+    recordSwap(stackId, currentText, item.text)
+    view.dispatch({
+      changes: { from: startPos, to: endPos, insert: item.text },
+      annotations: historyTag.of("b"),
+    })
+    toast("swapped blurb (previous version saved)")
+  }
+
+  /** Saves pre-AI original text for every review diff chunk onto blurb stacks at those lines. */
+  blurbExternalDiff() {
+    const view = this.view
+    const root = get().root
+    if (!view || !this.path || !root || this.modes.get(this.path) !== "review") return
+    const chunks = getChunks(view.state)?.chunks ?? []
+    if (chunks.length === 0) return
+    const orig = getOriginalDoc(view.state)
+    const doc = view.state.doc
+    let count = 0
+    for (const c of chunks) {
+      const oldText = orig.sliceString(c.fromA, c.toA).trim()
+      if (!oldText) continue
+      const fromLine = doc.lineAt(Math.min(c.fromB, doc.length)).number
+      const endPos = c.toB > c.fromB && doc.lineAt(Math.min(c.toB, doc.length)).from === c.toB ? c.toB - 1 : c.toB
+      const toLine = doc.lineAt(Math.min(endPos, doc.length)).number
+      addBlurb(root, this.path, fromLine, toLine, oldText, "before external edit")
+      count++
+    }
+    if (count > 0) toast(`saved ${count} ${count === 1 ? "blurb" : "blurbs"} before accepting`)
+  }
 
   attach(parent: HTMLElement) {
     this.view = new EditorView({ parent, state: this.path ? this.stateFor(this.path) : EditorState.create() })
@@ -98,10 +244,11 @@ class EditorController {
       }
       this.path = path
       this.view?.setState(state)
-      set({ openFile: path })
+      set({ openFile: path, openBlurbId: null })
       this.syncMode()
       this.applyDiagnostics()
       this.reportCursor()
+      this.refreshBlurbs()
     }
     if (line) this.gotoLine(line)
   }
@@ -231,7 +378,7 @@ class EditorController {
             this.view.dispatch({
               changes: current === content ? undefined : changesBetween(current, content),
               effects: clearDiff,
-              annotations: fromDisk.of(true),
+              annotations: [fromDisk.of(true), historyTag.of("e")],
             })
           }
           this.syncMode()
@@ -251,7 +398,11 @@ class EditorController {
         const effects = this.modes.get(path) === "review" ? [] : [diffCompartment.reconfigure(reviewDiff(current))]
         this.modes.set(path, "review")
         setPending(path, true)
-        view.dispatch({ changes: changesBetween(current, content), effects, annotations: fromDisk.of(true) })
+        view.dispatch({
+          changes: changesBetween(current, content),
+          effects,
+          annotations: [fromDisk.of(true), historyTag.of("e")],
+        })
         continue
       }
 

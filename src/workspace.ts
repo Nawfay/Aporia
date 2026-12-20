@@ -1,7 +1,9 @@
-import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog"
+import { ask, open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog"
 import { editor } from "./editor/controller"
 import { syncTermRoot } from "./terminal/sessions"
 import { api } from "./lib/api"
+import { clearBlurbs, loadBlurbs, removeBlurbPaths, renameBlurbPaths } from "./lib/blurbs"
+import { clearHistorySession, loadHistoryConfig } from "./lib/history"
 import { detectMain, flatten } from "./lib/latex"
 import { basename, debounce, dirname, ext, isText, relative, storage } from "./lib/utils"
 import { get, set, toast, type ImageSource } from "./store"
@@ -78,7 +80,11 @@ export async function openProject(root: string) {
   syncTermRoot(root)
   const savedMain = storage.get<string | null>(`aporia:main:${root}`, null)
   const mainFile = savedMain && texts[savedMain] !== undefined ? savedMain : detectMain(root, texts)
-  const cached = mainFile ? await api.cachedBuild(root, mainFile).catch(() => null) : null
+  const [cached] = await Promise.all([
+    mainFile ? api.cachedBuild(root, mainFile).catch(() => null) : Promise.resolve(null),
+    loadBlurbs(root),
+    loadHistoryConfig(root),
+  ])
 
   set({
     root,
@@ -124,6 +130,8 @@ export function closeProject() {
   unlisten?.()
   unlisten = null
   editor.reset({})
+  clearBlurbs()
+  void clearHistorySession()
   syncTermRoot(null)
   set({
     root: null,
@@ -134,6 +142,7 @@ export function closeProject() {
     previewFile: null,
     rightTabs: [],
     rightActive: "__paper__",
+    openBlurbId: null,
     terminalOpen: false,
     pdfPath: null,
     compare: null,
@@ -178,6 +187,139 @@ export async function createFile(path: string) {
 export async function createFolder(path: string) {
   await api.createDir(path)
   await refreshTree()
+}
+
+function matchesPath(p: string, target: string, isDir: boolean): boolean {
+  return p === target || (isDir && p.startsWith(target + "/"))
+}
+
+function remapPath(p: string, from: string, to: string, isDir: boolean): string {
+  if (p === from) return to
+  if (isDir && p.startsWith(from + "/")) return to + p.slice(from.length)
+  return p
+}
+
+export async function moveEntry(from: string, to: string, isDir: boolean) {
+  const root = get().root
+  if (!root || from === to) return
+  await editor.flush()
+  await api.moveEntry(from, to)
+
+  renameBlurbPaths(root, from, to, isDir)
+
+  const st = get()
+  const nextTexts: Record<string, string> = {}
+  const removedOld: Record<string, null> = {}
+  for (const [k, v] of Object.entries(st.texts)) {
+    if (matchesPath(k, from, isDir)) {
+      removedOld[k] = null
+      nextTexts[remapPath(k, from, to, isDir)] = v
+    } else {
+      nextTexts[k] = v
+    }
+  }
+  const nextPending: Record<string, true> = {}
+  for (const k of Object.keys(st.pending)) {
+    nextPending[remapPath(k, from, to, isDir)] = true
+  }
+
+  const nextMain = st.mainFile ? remapPath(st.mainFile, from, to, isDir) : null
+  if (nextMain && nextMain !== st.mainFile) storage.set(`aporia:main:${root}`, nextMain)
+  const nextPreview = st.previewFile ? remapPath(st.previewFile, from, to, isDir) : null
+  const nextRightTabs = st.rightTabs.map((t) => remapPath(t, from, to, isDir))
+  const nextRightActive = st.rightActive === "__paper__" ? "__paper__" : remapPath(st.rightActive, from, to, isDir)
+  const wasOpen = st.openFile
+  const nextOpen = wasOpen ? remapPath(wasOpen, from, to, isDir) : null
+
+  editor.handleExternal(removedOld)
+  set({
+    texts: nextTexts,
+    pending: nextPending,
+    mainFile: nextMain,
+    previewFile: nextPreview,
+    rightTabs: nextRightTabs,
+    rightActive: nextRightActive,
+    renamingPath: null,
+  })
+
+  await refreshTree()
+  if (nextOpen && nextOpen !== wasOpen && isText(nextOpen)) {
+    await openFile(nextOpen)
+  } else if (nextOpen && nextOpen !== wasOpen) {
+    storage.set(`aporia:last:${root}`, nextOpen)
+  }
+  refreshGitSoon()
+  scheduleCompile()
+}
+
+export async function renameEntry(path: string, newName: string, isDir: boolean) {
+  const trimmed = newName.trim()
+  if (!trimmed || trimmed === basename(path)) return
+  if (trimmed === "." || trimmed === ".." || trimmed.includes("/") || trimmed.includes("\\")) {
+    throw new Error("invalid name")
+  }
+  const dest = `${dirname(path)}/${trimmed}`
+  await moveEntry(path, dest, isDir)
+}
+
+export async function deleteEntry(path: string, isDir: boolean) {
+  const root = get().root
+  if (!root || path === root) return
+  const name = basename(path)
+  const confirmed = await ask(
+    isDir ? `Delete folder "${name}" and everything inside it? This cannot be undone.` : `Delete "${name}"? This cannot be undone.`,
+    { title: isDir ? "Delete Folder" : "Delete File", kind: "warning", okLabel: "Delete", cancelLabel: "Cancel" },
+  )
+  if (!confirmed) return
+
+  await editor.flush()
+  await api.deleteEntry(path)
+
+  removeBlurbPaths(root, path, isDir)
+
+  const st = get()
+  const nextTexts: Record<string, string> = {}
+  const removed: Record<string, null> = {}
+  for (const [k, v] of Object.entries(st.texts)) {
+    if (matchesPath(k, path, isDir)) removed[k] = null
+    else nextTexts[k] = v
+  }
+  if (!isDir) removed[path] = null
+  const nextPending: Record<string, true> = {}
+  for (const k of Object.keys(st.pending)) {
+    if (!matchesPath(k, path, isDir)) nextPending[k] = true
+  }
+
+  const nextPreview = st.previewFile && matchesPath(st.previewFile, path, isDir) ? null : st.previewFile
+  const nextRightTabs = st.rightTabs.filter((t) => !matchesPath(t, path, isDir))
+  const nextRightActive =
+    st.rightActive !== "__paper__" && matchesPath(st.rightActive, path, isDir)
+      ? (nextRightTabs[nextRightTabs.length - 1] ?? "__paper__")
+      : st.rightActive
+
+  editor.handleExternal(removed)
+
+  const tree = await api.listTree(root)
+  let nextMain = st.mainFile
+  if (nextMain && matchesPath(nextMain, path, isDir)) {
+    nextMain = detectMain(root, nextTexts)
+    if (nextMain) storage.set(`aporia:main:${root}`, nextMain)
+  }
+
+  set({
+    tree,
+    texts: nextTexts,
+    pending: nextPending,
+    mainFile: nextMain,
+    previewFile: nextPreview,
+    rightTabs: nextRightTabs,
+    rightActive: nextRightActive,
+    openBlurbId: null,
+    renamingPath: null,
+  })
+  toast(`deleted ${name}`)
+  refreshGitSoon()
+  scheduleCompile()
 }
 
 export async function refreshTree() {
@@ -303,19 +445,29 @@ export async function gitAction(action: "commit" | "push" | "pull" | "init", mes
   try {
     if (action === "commit") await api.gitCommit(root, message)
     else if (action === "push") await api.gitPush(root)
-    else if (action === "pull") await api.gitPull(root)
-    else await api.gitInit(root)
+    else if (action === "pull") {
+      await api.gitPull(root)
+      await loadBlurbs(root)
+    } else await api.gitInit(root)
   } finally {
     await refreshGit()
   }
 }
 
 export function compareCommit(hash: string) {
-  set({ compare: { from: `${hash}^`, to: hash, file: null, split: get().compare?.split ?? false } })
+  const collapse = get().compare !== null && get().collapseSidebarOnCompare
+  set({
+    compare: { from: `${hash}^`, to: hash, file: null, split: get().compare?.split ?? false },
+    ...(collapse ? { sidebarOpen: false } : {}),
+  })
 }
 
 export function compareWorkingTree() {
-  set({ compare: { from: "HEAD", to: null, file: null, split: get().compare?.split ?? false } })
+  const collapse = get().compare !== null && get().collapseSidebarOnCompare
+  set({
+    compare: { from: "HEAD", to: null, file: null, split: get().compare?.split ?? false },
+    ...(collapse ? { sidebarOpen: false } : {}),
+  })
 }
 
 // ---------- export ----------

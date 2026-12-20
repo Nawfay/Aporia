@@ -5,6 +5,7 @@ import { Panel, PanelGroup, PanelResizeHandle } from "react-resizable-panels"
 import { CompareView } from "./components/CompareView"
 import { EditorPane } from "./components/EditorPane"
 import { FilePreview } from "./components/FilePreview"
+import { HistoryModal } from "./components/HistoryModal"
 import { ImageDialog } from "./components/ImageDialog"
 import { RightPane } from "./components/RightPane"
 import { SettingsModal } from "./components/SettingsModal"
@@ -15,6 +16,7 @@ import { Toast } from "./components/Toast"
 import { Welcome } from "./components/Welcome"
 import { editor } from "./editor/controller"
 import { api } from "./lib/api"
+import { flushAllHistory } from "./lib/history"
 import { getKeybind, matchesAccelerator } from "./lib/keybinds"
 import { isImage } from "./lib/utils"
 import { installMenu } from "./menu"
@@ -45,14 +47,21 @@ function useShortcuts() {
         set((s) => ({ sidebarOpen: !s.sidebarOpen }))
       } else if (get().root && matchesAccelerator(e, getKeybind("toggleTerminal"))) {
         e.preventDefault()
+        e.stopPropagation()
         set((s) => ({ terminalOpen: !s.terminalOpen }))
+      } else if (get().root && matchesAccelerator(e, getKeybind("saveBlurb"))) {
+        e.preventDefault()
+        editor.saveSelectionAsBlurb()
       }
     }
     // Leaving the window (e.g. to run an AI CLI) writes everything to disk right away.
-    const onBlur = () => void editor.flush()
+    const onBlur = () => {
+      void editor.flush()
+      void flushAllHistory()
+    }
     window.addEventListener("keydown", onKey, true)
     window.addEventListener("blur", onBlur)
-    const unlisten = getCurrentWindow().onCloseRequested(() => editor.flush())
+    const unlisten = getCurrentWindow().onCloseRequested(() => Promise.all([editor.flush(), flushAllHistory()]).then(() => {}))
     return () => {
       window.removeEventListener("keydown", onKey, true)
       window.removeEventListener("blur", onBlur)
@@ -78,30 +87,37 @@ function useImageDrop() {
   }, [])
 }
 
-/** Collapses the sidebar to its rail while comparing commits, then restores it. */
-function useCompareCollapse(comparing: boolean) {
+/** Collapses the sidebar to its rail whenever a commit comparison is opened or switched, then restores it on close. */
+function useCompareCollapse(compareKey: string | null) {
   const reopen = useRef(false)
+  const prevKey = useRef<string | null>(null)
   useEffect(() => {
-    if (comparing) {
-      reopen.current = get().sidebarOpen
-      set({ sidebarOpen: false })
-    } else if (reopen.current) {
+    if (compareKey) {
+      if (get().collapseSidebarOnCompare) {
+        if (!prevKey.current) reopen.current = get().sidebarOpen
+        else if (get().sidebarOpen) reopen.current = true
+        set({ sidebarOpen: false })
+      }
+    } else if (prevKey.current && reopen.current) {
       reopen.current = false
       set({ sidebarOpen: true })
     }
-  }, [comparing])
+    prevKey.current = compareKey
+  }, [compareKey])
 }
 
 let initialChecked = false
 
 export default function App() {
   const root = useStore((s) => s.root)
-  const comparing = useStore((s) => s.compare !== null)
+  const compare = useStore((s) => s.compare)
+  const comparing = compare !== null
+  const compareKey = compare ? `${compare.from}->${compare.to ?? ""}` : null
   const previewFile = useStore((s) => s.previewFile)
   const terminalDock = useStore((s) => s.terminalDock)
   useShortcuts()
   useImageDrop()
-  useCompareCollapse(comparing)
+  useCompareCollapse(compareKey)
 
   useEffect(() => {
     api.tectonicPath().then((p) => set({ tectonicMissing: !p }))
@@ -153,6 +169,7 @@ export default function App() {
         </div>
       </div>
       <ImageDialog />
+      <HistoryModal />
       <SettingsModal />
       <Toast />
     </div>

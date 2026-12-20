@@ -13,15 +13,17 @@ export const KEYBIND_DEFS = [
   { id: "exportPdf", label: "Export PDF…", group: "Paper", defaultAccel: "CmdOrCtrl+E" },
 
   { id: "find", label: "Find and replace", group: "Editor", defaultAccel: "CmdOrCtrl+F" },
+  { id: "saveBlurb", label: "Save selection as blurb", group: "Editor", defaultAccel: "CmdOrCtrl+Shift+B" },
   { id: "insertImage", label: "Insert image…", group: "Editor", defaultAccel: "CmdOrCtrl+Shift+I" },
-  { id: "syncToPdf", label: "Show cursor in PDF", group: "Editor", defaultAccel: "CmdOrCtrl+J" },
+  { id: "syncToPdf", label: "Show cursor in PDF", group: "Editor", defaultAccel: "CmdOrCtrl+Shift+J" },
 
   { id: "toggleSidebar", label: "Toggle sidebar", group: "View", defaultAccel: "CmdOrCtrl+\\" },
   { id: "tabFiles", label: "Show files", group: "View", defaultAccel: "CmdOrCtrl+1" },
   { id: "tabOutline", label: "Show outline", group: "View", defaultAccel: "CmdOrCtrl+2" },
   { id: "tabGit", label: "Show git", group: "View", defaultAccel: "CmdOrCtrl+3" },
+  { id: "tabBlurbs", label: "Show blurbs", group: "View", defaultAccel: "CmdOrCtrl+4" },
   { id: "problems", label: "Toggle problems", group: "View", defaultAccel: "CmdOrCtrl+Shift+M" },
-  { id: "toggleTerminal", label: "Toggle terminal", group: "View", defaultAccel: "Control+`" },
+  { id: "toggleTerminal", label: "Toggle agent terminal", group: "View", defaultAccel: "CmdOrCtrl+J" },
   { id: "settings", label: "Settings & shortcuts", group: "View", defaultAccel: "CmdOrCtrl+," },
 
   { id: "commit", label: "Commit changes", group: "Git", defaultAccel: "CmdOrCtrl+K" },

@@ -1,6 +1,6 @@
 [package]
 name = "aporia"
-version = "0.1.3"
+version = "0.1.4"
 description = "A LaTeX editor for writing papers"
 license = "MIT"
 edition = "2021"

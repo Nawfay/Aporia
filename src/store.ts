@@ -3,7 +3,7 @@ import type { Commit, Diagnostic, Entry, ForwardHit, GitStatus } from "./lib/api
 import { storage } from "./lib/utils"
 
 export type CompileStatus = "idle" | "running" | "ok" | "error"
-export type SidebarTab = "files" | "outline" | "git"
+export type SidebarTab = "files" | "outline" | "git" | "blurbs"
 export type TerminalDock = "editor" | "bottom" | "right"
 export type DiffMode = { kind: "review" | "head"; chunks: number } | null
 export type CreatingEntry = { kind: "file" | "folder"; dir?: string } | null
@@ -52,15 +52,20 @@ type State = {
   sidebarTab: SidebarTab
   sidebarOpen: boolean
   creating: CreatingEntry
+  renamingPath: string | null
   renamingProject: boolean
   /** Bumped to move focus to the commit message box. */
   focusCommit: number
   showProblems: boolean
   showSettings: boolean
+  showHistory: boolean
   terminalOpen: boolean
   terminalDock: TerminalDock
+  openBlurbId: string | null
   autoCompile: boolean
   autoAcceptExternal: boolean
+  collapseSidebarOnCompare: boolean
+  writingLogEnabled: boolean
   pdfInvert: boolean
   mdPreviewDefault: boolean
   dark: boolean
@@ -101,14 +106,19 @@ export const useStore = create<State>(() => ({
   sidebarTab: "files",
   sidebarOpen: true,
   creating: null,
+  renamingPath: null,
   renamingProject: false,
   focusCommit: 0,
   showProblems: false,
   showSettings: false,
+  showHistory: false,
   terminalOpen: false,
   terminalDock: storage.get<TerminalDock>("aporia:termDock", "editor"),
+  openBlurbId: null,
   autoCompile: storage.get("aporia:autocompile", true),
   autoAcceptExternal: storage.get("aporia:autoAccept", false),
+  collapseSidebarOnCompare: storage.get("aporia:collapseCompare", true),
+  writingLogEnabled: storage.get("aporia:writingLog", false),
   pdfInvert: storage.get("aporia:pdfInvert", false),
   mdPreviewDefault: storage.get("aporia:mdPreview", true),
   dark: document.documentElement.classList.contains("dark"),

@@ -1,15 +1,17 @@
 import { open as openDialog } from "@tauri-apps/plugin-dialog"
-import { AlertCircle, AlertTriangle, ChevronDown, ChevronUp, Code, Eye, GitCompare, ImagePlus, Info, X } from "lucide-react"
+import { AlertCircle, AlertTriangle, ChevronDown, ChevronUp, Code, Eye, GitCompare, History, ImagePlus, Info, X } from "lucide-react"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
+import { BlurbOverlay } from "./BlurbCard"
 import { MarkdownView } from "./MarkdownView"
 import { editor } from "@/editor/controller"
 import type { Diagnostic } from "@/lib/api"
-import { popupPathMenu } from "@/lib/contextMenu"
+import { popupEditorMenu, popupPathMenu } from "@/lib/contextMenu"
+import { useFileHistoryStatus } from "@/lib/history"
 import { wordCount } from "@/lib/latex"
 import { basename, cn, ext, relative, storage } from "@/lib/utils"
 import { set, useStore } from "@/store"
-import { openFile } from "@/workspace"
+import { openFile, syncToPdf } from "@/workspace"
 
 function DiffBanner() {
   const mode = useStore((s) => s.diffMode)
@@ -43,6 +45,13 @@ function DiffBanner() {
         )}
         {mode.kind === "review" ? (
           <>
+            <Button
+              size="sm"
+              title="Save pre-change text as blurbs in the gutter"
+              onClick={() => editor.blurbExternalDiff()}
+            >
+              blurb old
+            </Button>
             <Button
               size="sm"
               title="Enable auto-accept for future external edits"
@@ -248,10 +257,14 @@ export function EditorPane() {
   const showProblems = useStore((s) => s.showProblems)
   const mode = useStore((s) => s.diffMode)
   const isRepo = useStore((s) => s.git?.isRepo)
+  const hasSynctex = useStore((s) => !!s.synctexPath)
   const mdPreviewDefault = useStore((s) => s.mdPreviewDefault)
+  const writingLogEnabled = useStore((s) => s.writingLogEnabled)
+  const fileLog = useFileHistoryStatus(openPath)
   const [mdPreview, setMdPreview] = useState(mdPreviewDefault)
 
   const isMd = openPath ? ext(openPath) === "md" : false
+  const isTex = openPath ? ["tex", "sty", "cls", "ltx"].includes(ext(openPath)) : false
   const showingMdPreview = isMd && mdPreview && !mode
 
   useEffect(() => {
@@ -284,6 +297,25 @@ export function EditorPane() {
                 <ImagePlus className="!size-3.5" />
               </Button>
             )}
+            {writingLogEnabled && (
+              <Button
+                size="icon-sm"
+                onClick={() => set({ showHistory: true })}
+                title={
+                  fileLog.enabled
+                    ? "Writing log active for this file — click to inspect or pause"
+                    : fileLog.hasLog
+                      ? "View writing log for this file (paused)"
+                      : "Enable writing log for this file"
+                }
+                className="relative"
+              >
+                <History className="!size-3.5" />
+                {fileLog.enabled && (
+                  <span className="absolute right-1 top-1 h-1 w-1 rounded-full bg-foreground/80" />
+                )}
+              </Button>
+            )}
             {isRepo && (
               <Button
                 size="icon-sm"
@@ -300,7 +332,25 @@ export function EditorPane() {
       </div>
       <DiffBanner />
       <div className="relative min-h-0 flex-1">
-        <div ref={host} className="absolute inset-0" />
+        <div
+          ref={host}
+          onContextMenu={(e) => {
+            if (!openPath || showingMdPreview) return
+            e.preventDefault()
+            void popupEditorMenu({
+              hasSelection: editor.hasSelection(),
+              isTex,
+              hasSynctex,
+              onSaveBlurb: () => editor.saveSelectionAsBlurb(),
+              onWrap: (cmd) => editor.wrapSelection(cmd),
+              onToggleComment: () => editor.toggleComment(),
+              onFind: () => editor.find(),
+              onSyncToPdf: () => void syncToPdf(),
+            })
+          }}
+          className="absolute inset-0"
+        />
+        <BlurbOverlay />
         {showingMdPreview && openPath && <MarkdownView path={openPath} />}
         {!openPath && (
           <div className="absolute inset-0 flex items-center justify-center bg-background text-sm text-muted-foreground/60">

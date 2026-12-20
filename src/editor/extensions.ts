@@ -18,7 +18,9 @@ import {
 } from "@codemirror/view"
 import { tags as t } from "@lezer/highlight"
 import { ext } from "../lib/utils"
+import { blurbsExtension } from "./blurbs"
 import { latexCompletions } from "./completions"
+import { historyExtension } from "./history"
 import { pasteHelpers } from "./paste"
 
 const latex = StreamLanguage.define(stex)
@@ -44,15 +46,23 @@ const theme = EditorView.theme({
   ".cm-scroller": {
     fontFamily: 'ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace',
     lineHeight: "1.7",
+    overflowX: "hidden",
   },
-  ".cm-content": { padding: "20px 0 40vh", caretColor: "hsl(var(--foreground))" },
-  ".cm-line": { padding: "0 24px 0 8px" },
+  ".cm-content": {
+    padding: "20px 0 40vh",
+    caretColor: "hsl(var(--foreground))",
+    minWidth: "0",
+    maxWidth: "100%",
+    flexShrink: "1",
+  },
+  ".cm-line": { padding: "0 20px 0 2px" },
   ".cm-gutters": {
     backgroundColor: "hsl(var(--background))",
     color: "hsl(var(--muted-foreground) / 0.5)",
     border: "none",
   },
-  ".cm-lineNumbers .cm-gutterElement": { padding: "0 4px 0 16px", fontSize: "11.5px" },
+  ".cm-lineNumbers .cm-gutterElement": { padding: "0 5px 0 16px", fontSize: "11.5px" },
+  ".cm-gutter-lint": { width: "6px" },
   ".cm-activeLine": { backgroundColor: "hsl(var(--muted) / 0.45)" },
   ".cm-activeLineGutter": { backgroundColor: "transparent", color: "hsl(var(--foreground))" },
   ".cm-cursor, .cm-dropCursor": { borderLeftColor: "hsl(var(--foreground))", borderLeftWidth: "1.5px" },
@@ -106,7 +116,7 @@ const theme = EditorView.theme({
     borderRadius: "6px",
     padding: "2px 8px",
   },
-  ".cm-lint-marker": { width: "0.8em", height: "0.8em" },
+  ".cm-lint-marker": { width: "0.65em", height: "0.65em" },
   ".cm-diagnostic": { padding: "4px 8px", fontSize: "12px", fontFamily: "-apple-system, sans-serif" },
   ".cm-diagnostic-error": { borderLeft: "3px solid hsl(var(--destructive))" },
   ".cm-diagnostic-warning": { borderLeft: "3px solid hsl(var(--warning))" },
@@ -146,6 +156,8 @@ export function baseExtensions(path: string): Extension[] {
   const isTex = e === "tex" || e === "sty" || e === "cls" || e === "bib" || e === "ltx"
   return [
     lineNumbers(),
+    blurbsExtension(path),
+    historyExtension(path),
     highlightActiveLineGutter(),
     history(),
     drawSelection(),
@@ -195,9 +207,9 @@ function chunkButton(label: string, kind: "accept" | "reject") {
   }
 }
 
-const reviewAccept = chunkButton("keep", "accept")
-const reviewReject = chunkButton("undo", "reject")
-const headRevert = chunkButton("revert", "reject")
+const reviewAccept = chunkButton("✓ Keep", "accept")
+const reviewReject = chunkButton("✕ Undo", "reject")
+const headRevert = chunkButton("↺ Revert", "reject")
 
 /** Inline diff of external edits with keep/undo per change. */
 export function reviewDiff(original: string): Extension {

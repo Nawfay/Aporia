@@ -1,14 +1,22 @@
-import { FilePlus, Files, FolderPlus, GitBranch, ListTree, PanelLeftOpen, type LucideIcon } from "lucide-react"
+import { FilePlus, Files, FolderPlus, GitBranch, Layers, ListTree, PanelLeftOpen, type LucideIcon } from "lucide-react"
 import { useRef, useState } from "react"
-import { Button } from "@/components/ui/button"
+import { BlurbsPanel } from "./BlurbsPanel"
 import { FileTree } from "./FileTree"
 import { GitPanel } from "./GitPanel"
 import { Outline } from "./Outline"
+import { useAllBlurbs } from "@/lib/blurbs"
+import { formatAccelerator, useKeybinds, type KeybindId } from "@/lib/keybinds"
 import { cn, relative, storage } from "@/lib/utils"
 import { set, useStore, type CreatingEntry, type SidebarTab } from "@/store"
 import { createFile, createFolder, openFile } from "@/workspace"
 
-const TABS: SidebarTab[] = ["files", "outline", "git"]
+const TABS: SidebarTab[] = ["files", "outline", "git", "blurbs"]
+const TAB_META: Record<SidebarTab, { label: string; keybind: KeybindId; Icon: LucideIcon }> = {
+  files: { label: "Files", keybind: "tabFiles", Icon: Files },
+  outline: { label: "Outline", keybind: "tabOutline", Icon: ListTree },
+  git: { label: "Git", keybind: "tabGit", Icon: GitBranch },
+  blurbs: { label: "Blurbs", keybind: "tabBlurbs", Icon: Layers },
+}
 
 function NewEntryInput({ target, onDone }: { target: NonNullable<CreatingEntry>; onDone: () => void }) {
   const root = useStore((s) => s.root)!
@@ -79,65 +87,92 @@ function PendingBanner() {
 export function Sidebar() {
   const tab = useStore((s) => s.sidebarTab)
   const changes = useStore((s) => s.git?.files.length ?? 0)
+  const blurbsCount = useAllBlurbs().reduce((n, s) => n + s.items.length, 0)
+  const keybinds = useKeybinds()
   const creating = useStore((s) => s.creating)
   const setCreating = (creating: CreatingEntry) => set({ creating })
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex h-10 shrink-0 items-center gap-1 px-2">
-        {TABS.map((t) => (
-          <button
-            key={t}
-            onClick={() => set({ sidebarTab: t })}
-            className={cn(
-              "rounded-md px-2 py-1 text-xs transition-colors",
-              tab === t ? "bg-accent text-foreground" : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            {t}
-            {t === "git" && changes > 0 && <span className="ml-1 text-muted-foreground/70">{changes}</span>}
-          </button>
-        ))}
-        {tab === "files" && (
-          <div className="ml-auto flex items-center gap-0.5">
-            <Button size="icon-sm" title="New file" onClick={() => setCreating({ kind: "file" })}>
-              <FilePlus className="!size-3.5" />
-            </Button>
-            <Button size="icon-sm" title="New folder" onClick={() => setCreating({ kind: "folder" })}>
-              <FolderPlus className="!size-3.5" />
-            </Button>
-          </div>
-        )}
+      <div className="flex h-10 shrink-0 items-center gap-0.5 border-b px-2">
+        {TABS.map((t) => {
+          const { label, keybind, Icon } = TAB_META[t]
+          const count = t === "git" ? changes : t === "blurbs" ? blurbsCount : 0
+          return (
+            <button
+              key={t}
+              title={`${label} (${formatAccelerator(keybinds[keybind])})`}
+              onClick={() => set({ sidebarTab: t })}
+              className={cn(
+                "inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-xs transition-colors",
+                tab === t ? "bg-accent text-foreground" : "text-muted-foreground hover:bg-accent/50 hover:text-foreground",
+              )}
+            >
+              <Icon className="h-3.5 w-3.5 shrink-0" />
+              {count > 0 && <span className="tabular-nums text-[10.5px] text-muted-foreground">{count}</span>}
+            </button>
+          )
+        })}
       </div>
       <PendingBanner />
-      {tab === "files" && creating && (
-        <NewEntryInput key={`${creating.kind}:${creating.dir ?? ""}`} target={creating} onDone={() => setCreating(null)} />
-      )}
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="min-h-0 flex-1 overflow-y-auto pt-1.5">
         {tab === "files" && <FileTree />}
         {tab === "outline" && <Outline />}
         {tab === "git" && <GitPanel />}
+        {tab === "blurbs" && <BlurbsPanel />}
       </div>
+      {tab === "files" && creating && (
+        <div className="border-t pt-2">
+          <NewEntryInput key={`${creating.kind}:${creating.dir ?? ""}`} target={creating} onDone={() => setCreating(null)} />
+        </div>
+      )}
+      {tab === "files" && (
+        <div className="flex h-7 shrink-0 items-center gap-1 border-t px-2 text-[11px] text-muted-foreground">
+          <button
+            type="button"
+            title="New file"
+            onClick={() => setCreating({ kind: "file" })}
+            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 transition-colors hover:bg-accent hover:text-foreground"
+          >
+            <FilePlus className="h-3 w-3" />
+            <span>File</span>
+          </button>
+          <button
+            type="button"
+            title="New folder"
+            onClick={() => setCreating({ kind: "folder" })}
+            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 transition-colors hover:bg-accent hover:text-foreground"
+          >
+            <FolderPlus className="h-3 w-3" />
+            <span>Folder</span>
+          </button>
+        </div>
+      )}
     </div>
   )
 }
-
-const RAIL_ICONS: Record<SidebarTab, LucideIcon> = { files: Files, outline: ListTree, git: GitBranch }
 
 /** What stays visible when the sidebar is collapsed: one icon per tab. */
 function SidebarRail() {
   const tab = useStore((s) => s.sidebarTab)
   const pending = useStore((s) => Object.keys(s.pending).length)
   const changes = useStore((s) => s.git?.files.length ?? 0)
+  const blurbsCount = useAllBlurbs().reduce((n, s) => n + s.items.length, 0)
+  const keybinds = useKeybinds()
   return (
     <div className="flex h-full w-full flex-col items-center gap-1 py-2">
       {TABS.map((t) => {
-        const Icon = RAIL_ICONS[t]
-        const badge = t === "git" && changes > 0 ? String(changes) : null
+        const { label, keybind, Icon } = TAB_META[t]
+        const badge =
+          t === "git" && changes > 0
+            ? String(changes)
+            : t === "blurbs" && blurbsCount > 0
+              ? String(blurbsCount)
+              : null
         return (
           <button
             key={t}
-            title={t}
+            title={`${label} (${formatAccelerator(keybinds[keybind])})`}
             onClick={() => set({ sidebarTab: t, sidebarOpen: true })}
             className={cn(
               "relative flex h-8 w-8 items-center justify-center rounded-md transition-colors hover:bg-accent hover:text-foreground",

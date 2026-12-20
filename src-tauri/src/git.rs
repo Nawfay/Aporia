@@ -254,6 +254,53 @@ pub async fn git_init(root: String) -> Result<(), String> {
     .await
 }
 
+fn infer_repo_name(url: &str) -> Option<String> {
+    let trimmed = url.trim().trim_end_matches('/');
+    let tail = trimmed.rsplit(['/', ':']).next()?;
+    let name = tail.strip_suffix(".git").unwrap_or(tail).trim();
+    if name.is_empty() || name == "." || name == ".." {
+        None
+    } else {
+        Some(name.to_string())
+    }
+}
+
+#[tauri::command]
+pub async fn git_clone(url: String, parent_dir: String, folder_name: Option<String>) -> Result<String, String> {
+    blocking(move || {
+        let url = url.trim().to_string();
+        if url.is_empty() {
+            return Err("enter a git repository url".into());
+        }
+        let name = folder_name
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .or_else(|| infer_repo_name(&url))
+            .ok_or("could not infer folder name from url")?;
+        if name.contains('/') || name.contains('\\') || name == "." || name == ".." {
+            return Err("invalid folder name".into());
+        }
+        let dest = Path::new(&parent_dir).join(&name);
+        if dest.exists() {
+            return Err(format!("\"{name}\" already exists in that folder"));
+        }
+        let out = Command::new("git")
+            .args(["clone", "--", &url])
+            .arg(&dest)
+            .env("GIT_TERMINAL_PROMPT", "0")
+            .env("PATH", tools::search_path())
+            .output()
+            .map_err(|e| format!("failed to run git: {e}"))?;
+        if !out.status.success() {
+            let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
+            return Err(if stderr.is_empty() { "git clone failed".into() } else { stderr });
+        }
+        let canon = fs::canonicalize(&dest).unwrap_or(dest);
+        Ok(canon.to_string_lossy().into_owned())
+    })
+    .await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

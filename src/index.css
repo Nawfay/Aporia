@@ -150,31 +150,52 @@ body {
   padding: 3px 12px !important;
 }
 .cm-editor .cm-deletedChunk .cm-chunkButtons {
-  position: absolute;
-  inset-inline-end: 12px;
+  position: static !important;
+  inset-inline-end: auto !important;
   display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 5px 10px 5px 6px;
+  margin-bottom: 2px;
+  border-top: 1px solid hsl(var(--border) / 0.7);
+  border-bottom: 1px solid hsl(var(--border) / 0.5);
+  background: hsl(var(--muted) / 0.55);
+}
+.cm-editor .cm-deletedChunk .cm-chunkButtons > span:empty {
+  display: none;
+}
+.cm-editor .cm-deletedChunk button.chunk-btn {
+  display: inline-flex;
+  align-items: center;
   gap: 4px;
-  z-index: 2;
-}
-.chunk-btn {
-  font: 500 11px/1 -apple-system, BlinkMacSystemFont, sans-serif;
-  padding: 4px 8px;
-  border-radius: 6px;
-  border: 1px solid hsl(var(--border));
-  background: hsl(var(--background));
-  color: hsl(var(--muted-foreground));
+  font: 500 11px/1 -apple-system, BlinkMacSystemFont, sans-serif !important;
+  padding: 4px 9px !important;
+  margin: 0 !important;
+  border-radius: 5px !important;
+  border: 1px solid hsl(var(--border)) !important;
+  background: hsl(var(--background)) !important;
+  color: hsl(var(--foreground)) !important;
   cursor: pointer;
-  transition: color 0.12s, background-color 0.12s;
+  transition: background-color 0.12s, border-color 0.12s, color 0.12s;
 }
-.chunk-btn:hover {
-  color: hsl(var(--foreground));
-  background: hsl(var(--accent));
+.cm-editor .cm-deletedChunk button.chunk-btn[data-kind="accept"] {
+  border-color: hsl(var(--added) / 0.45) !important;
+  background: hsl(var(--added) / 0.14) !important;
+  color: hsl(var(--added)) !important;
 }
-.chunk-btn[data-kind="accept"]:hover {
-  color: hsl(var(--added));
+.cm-editor .cm-deletedChunk button.chunk-btn[data-kind="accept"]:hover {
+  border-color: hsl(var(--added) / 0.75) !important;
+  background: hsl(var(--added) / 0.24) !important;
 }
-.chunk-btn[data-kind="reject"]:hover {
-  color: hsl(var(--removed));
+.cm-editor .cm-deletedChunk button.chunk-btn[data-kind="reject"] {
+  border-color: hsl(var(--removed) / 0.45) !important;
+  background: hsl(var(--removed) / 0.14) !important;
+  color: hsl(var(--removed)) !important;
+}
+.cm-editor .cm-deletedChunk button.chunk-btn[data-kind="reject"]:hover {
+  border-color: hsl(var(--removed) / 0.75) !important;
+  background: hsl(var(--removed) / 0.24) !important;
 }
 
 /* synctex highlight */
@@ -328,6 +349,93 @@ body {
 .md-prose img {
   max-width: 100%;
   border-radius: 6px;
+}
+
+/* blurbs gutter & inline slot */
+.cm-blurb-gutter {
+  min-width: 0;
+}
+.cm-blurb-gutter .cm-gutterElement {
+  position: relative;
+  padding: 0 3px 0 3px;
+}
+.cm-blurb-cell {
+  position: relative;
+  width: 100%;
+  min-width: 15px;
+  height: 100%;
+  padding-top: 3px;
+}
+.cm-blurb-btn {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 1.5px;
+  height: 17px;
+  padding: 0 1px;
+  border-radius: 4px;
+  color: hsl(var(--muted-foreground) / 0.85);
+  background: hsl(var(--background));
+  cursor: pointer;
+  transition: color 0.12s, background-color 0.12s;
+}
+.cm-blurb-btn:hover,
+.cm-blurb-btn.is-active {
+  color: hsl(var(--foreground));
+  background: hsl(var(--accent));
+}
+.cm-blurb-count {
+  font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 9.5px;
+  font-weight: 500;
+  line-height: 1;
+}
+.cm-blurb-rail {
+  position: absolute;
+  left: 6px;
+  width: 1.5px;
+  background: hsl(var(--foreground) / var(--rail-alpha, 0.22));
+  pointer-events: none;
+  z-index: 1;
+  transition: background-color 0.12s;
+}
+.cm-blurb-rail.is-start {
+  top: 21px;
+  bottom: 0;
+  border-radius: 1px 1px 0 0;
+}
+.cm-blurb-rail.is-mid {
+  top: 0;
+  bottom: 0;
+}
+.cm-blurb-rail.is-end {
+  top: 0;
+  bottom: 4px;
+  border-radius: 0 0 1px 1px;
+}
+.cm-blurb-rail.is-single {
+  top: 21px;
+  bottom: 4px;
+  border-radius: 1px;
+}
+.cm-blurb-rail.is-active {
+  background: hsl(var(--foreground) / 0.82);
+}
+.cm-blurb-hover-line {
+  background-color: hsl(var(--accent) / 0.45) !important;
+}
+.cm-blurb-active-line {
+  background-color: hsl(var(--accent) / 0.72) !important;
+}
+.cm-blurb-inline-slot {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 6px 16px 6px 8px;
+  white-space: normal;
+  line-height: 1.5;
+  overflow: hidden;
 }
 
 /* split diff: the left (old) side reads as removed */

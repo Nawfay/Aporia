@@ -149,7 +149,9 @@ export async function installMenu() {
     await CheckMenuItem.new({
       text: "Agent Terminal",
       accelerator: getKeybind("toggleTerminal"),
-      action: () => set((s) => ({ terminalOpen: !s.terminalOpen })),
+      action: () => {
+        if (get().root) set((s) => ({ terminalOpen: !s.terminalOpen }))
+      },
     }),
   )
   const darkItem = await CheckMenuItem.new({ text: "Dark Mode", action: () => setTheme(!get().dark) })
@@ -300,6 +302,16 @@ export async function installMenu() {
           await PredefinedMenuItem.new({ item: "SelectAll" }),
           await sep(),
           p(bind("find", await MenuItem.new({ text: "Find and Replace…", accelerator: getKeybind("find"), action: () => editor.find() }))),
+          p(
+            bind(
+              "saveBlurb",
+              await MenuItem.new({
+                text: "Save Selection as Blurb",
+                accelerator: getKeybind("saveBlurb"),
+                action: () => editor.saveSelectionAsBlurb(),
+              }),
+            ),
+          ),
         ],
       }),
       p(
@@ -332,6 +344,7 @@ export async function installMenu() {
           bind("tabFiles", await MenuItem.new({ text: "Files", accelerator: getKeybind("tabFiles"), action: () => showTab("files") })),
           bind("tabOutline", await MenuItem.new({ text: "Outline", accelerator: getKeybind("tabOutline"), action: () => showTab("outline") })),
           bind("tabGit", await MenuItem.new({ text: "Git", accelerator: getKeybind("tabGit"), action: () => showTab("git") })),
+          bind("tabBlurbs", await MenuItem.new({ text: "Blurbs", accelerator: getKeybind("tabBlurbs"), action: () => showTab("blurbs") })),
           await sep(),
           problemsItem,
           p(terminalItem),

@@ -1,6 +1,7 @@
 mod compile;
 mod files;
 mod git;
+mod history;
 mod synctex;
 mod terminal;
 mod tools;
@@ -66,6 +67,8 @@ pub fn run() {
             files::export_source_zip,
             files::create_file,
             files::create_dir,
+            files::move_entry,
+            files::delete_entry,
             files::rename_project,
             files::new_project,
             compile::compile,
@@ -82,6 +85,13 @@ pub fn run() {
             git::git_push,
             git::git_pull,
             git::git_init,
+            git::git_clone,
+            history::history_config,
+            history::history_set_enabled,
+            history::history_append,
+            history::history_read,
+            history::history_clear,
+            history::history_export,
             watch::watch_project,
             terminal::term_spawn,
             terminal::term_write,

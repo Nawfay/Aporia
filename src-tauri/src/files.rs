@@ -230,6 +230,54 @@ pub fn create_dir(path: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+pub fn move_entry(from: String, to: String) -> Result<String, String> {
+    let src = Path::new(&from);
+    let dest = Path::new(&to);
+    if !src.exists() {
+        return Err("file or folder not found".into());
+    }
+    if src == dest {
+        return Ok(to);
+    }
+    if src.is_dir() && dest.starts_with(src) {
+        return Err("cannot move a folder into itself".into());
+    }
+    let same_parent = src.parent() == dest.parent();
+    let case_only = same_parent
+        && src
+            .file_name()
+            .and_then(|a| a.to_str())
+            .zip(dest.file_name().and_then(|b| b.to_str()))
+            .map(|(a, b)| a.eq_ignore_ascii_case(b))
+            .unwrap_or(false);
+    if !case_only && dest.exists() {
+        let name = dest.file_name().map(|n| n.to_string_lossy()).unwrap_or_default();
+        return Err(format!("\"{name}\" already exists"));
+    }
+    if let Some(parent) = dest.parent() {
+        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    fs::rename(src, dest).map_err(|e| e.to_string())?;
+    Ok(to)
+}
+
+#[tauri::command]
+pub fn delete_entry(path: String) -> Result<(), String> {
+    let p = Path::new(&path);
+    if !p.exists() {
+        return Ok(());
+    }
+    if p.parent().is_none() {
+        return Err("cannot delete root path".into());
+    }
+    if p.is_dir() {
+        fs::remove_dir_all(p).map_err(|e| e.to_string())
+    } else {
+        fs::remove_file(p).map_err(|e| e.to_string())
+    }
+}
+
+#[tauri::command]
 pub fn rename_project(
     state: tauri::State<'_, crate::AppState>,
     root: String,
@@ -293,7 +341,7 @@ const TEMPLATE_MAIN: &str = r"\documentclass[11pt]{article}
 ";
 
 const TEMPLATE_BIB: &str = "% Add BibTeX entries here.\n";
-const TEMPLATE_GITIGNORE: &str = "build/\n.DS_Store\n";
+const TEMPLATE_GITIGNORE: &str = "build/\n.DS_Store\n.aporia/logs/\n";
 
 /// Writes a starter paper into `dir` (never overwriting) and initializes git.
 #[tauri::command]

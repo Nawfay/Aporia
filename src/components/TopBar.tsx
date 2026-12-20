@@ -3,11 +3,11 @@ import { useEffect, useRef, useState } from "react"
 import logoHybrid from "@/assets/logo-hybrid.svg"
 import { Button } from "@/components/ui/button"
 import { closeProject, compile, renameProject } from "@/workspace"
-import { popupPathMenu } from "@/lib/contextMenu"
+import { popupPathMenu, popupTerminalMenu } from "@/lib/contextMenu"
 import { formatAccelerator, useKeybinds } from "@/lib/keybinds"
 import { basename, cn, relative } from "@/lib/utils"
-import { set, toast, useStore } from "@/store"
-import { getTermSnapshot, onTermChange } from "@/terminal/sessions"
+import { get, set, toast, useStore } from "@/store"
+import { getTermSnapshot, killAllTerms, onTermChange, spawnTerm } from "@/terminal/sessions"
 
 function CompileStatus() {
   const status = useStore((s) => s.compileStatus)
@@ -145,6 +145,23 @@ export function TopBar() {
         size="icon"
         active={terminalOpen}
         onClick={() => set((s) => ({ terminalOpen: !s.terminalOpen }))}
+        onContextMenu={(e) => {
+          e.preventDefault()
+          void popupTerminalMenu({
+            open: terminalOpen,
+            count: termCount,
+            onToggle: () => set((s) => ({ terminalOpen: !s.terminalOpen })),
+            onNew: () => {
+              set({ terminalOpen: true })
+              void spawnTerm(root, get().dark)
+            },
+            onKillAll: () => {
+              killAllTerms()
+              set({ terminalOpen: false })
+              toast("killed all terminals")
+            },
+          })
+        }}
         title={`${terminalOpen ? "Hide" : "Show"} agent terminal${!terminalOpen && termCount > 0 ? ` (${termCount} running)` : ""} (${formatAccelerator(keybinds.toggleTerminal)})`}
         aria-label="Toggle terminal"
         className="relative"

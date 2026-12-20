@@ -14,7 +14,7 @@ import {
   type KeybindId,
 } from "@/lib/keybinds"
 import { cn, storage } from "@/lib/utils"
-import { set, useStore, type TerminalDock } from "@/store"
+import { set, setTheme, useStore, type TerminalDock } from "@/store"
 
 const GROUPS: KeybindGroup[] = ["Paper", "Editor", "View", "Git"]
 
@@ -59,9 +59,12 @@ function ToggleRow({
 export function SettingsModal() {
   const open = useStore((s) => s.showSettings)
   const autoAccept = useStore((s) => s.autoAcceptExternal)
+  const collapseCompare = useStore((s) => s.collapseSidebarOnCompare)
+  const writingLogEnabled = useStore((s) => s.writingLogEnabled)
   const mdPreviewDefault = useStore((s) => s.mdPreviewDefault)
   const autoCompile = useStore((s) => s.autoCompile)
   const pdfInvert = useStore((s) => s.pdfInvert)
+  const dark = useStore((s) => s.dark)
   const terminalDock = useStore((s) => s.terminalDock)
   const keybinds = useKeybinds()
   const [recording, setRecording] = useState<KeybindId | null>(null)
@@ -137,6 +140,24 @@ export function SettingsModal() {
                 }}
               />
               <ToggleRow
+                label="Collapse sidebar when comparing"
+                description="Hide the sidebar automatically when inspecting git commits."
+                checked={collapseCompare}
+                onChange={(next) => {
+                  storage.set("aporia:collapseCompare", next)
+                  set({ collapseSidebarOnCompare: next })
+                }}
+              />
+              <ToggleRow
+                label="Writing activity log"
+                description="Allow per-file opt-in logging of typing, pastes, and external edits for replay and authorship proof."
+                checked={writingLogEnabled}
+                onChange={(next) => {
+                  storage.set("aporia:writingLog", next)
+                  set({ writingLogEnabled: next })
+                }}
+              />
+              <ToggleRow
                 label="Render Markdown by default"
                 description="Open .md files in rendered preview; switch to raw edit mode anytime."
                 checked={mdPreviewDefault}
@@ -153,6 +174,12 @@ export function SettingsModal() {
                   storage.set("aporia:autocompile", next)
                   set({ autoCompile: next })
                 }}
+              />
+              <ToggleRow
+                label="Dark mode"
+                description="Switch between dark and light appearance."
+                checked={dark}
+                onChange={(next) => setTheme(next)}
               />
               <ToggleRow
                 label="Dark PDF pages"
@@ -203,13 +230,15 @@ export function SettingsModal() {
               <p className="text-[11px] uppercase tracking-wider text-muted-foreground/70">Keyboard Shortcuts</p>
               {hasCustomKeybinds && (
                 <button
+                  type="button"
                   onClick={() => {
                     resetAllKeybinds()
                     setConflict(null)
                   }}
-                  className="text-xs text-muted-foreground transition-colors hover:text-foreground"
+                  className="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
                 >
-                  reset all
+                  <RotateCcw className="h-3 w-3" />
+                  Reset all
                 </button>
               )}
             </div>
@@ -233,17 +262,20 @@ export function SettingsModal() {
                           <div className="flex shrink-0 items-center gap-1.5">
                             {modified && !isRec && (
                               <button
+                                type="button"
                                 title={`Reset to ${formatAccelerator(def.defaultAccel)}`}
                                 onClick={() => {
                                   resetKeybind(def.id)
                                   setConflict(null)
                                 }}
-                                className="rounded p-1 text-muted-foreground/60 transition-colors hover:bg-accent hover:text-foreground"
+                                className="inline-flex items-center gap-1 rounded-md border border-border/70 px-1.5 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
                               >
-                                <RotateCcw className="h-3 w-3" />
+                                <RotateCcw className="h-2.5 w-2.5" />
+                                <span>reset</span>
                               </button>
                             )}
                             <button
+                              type="button"
                               onClick={() => {
                                 setConflict(null)
                                 setRecording(isRec ? null : def.id)
@@ -252,7 +284,9 @@ export function SettingsModal() {
                                 "min-w-[64px] rounded-md border px-2 py-0.5 text-center font-mono text-[11px] transition-colors",
                                 isRec
                                   ? "border-foreground bg-foreground text-background"
-                                  : "bg-muted/40 text-muted-foreground hover:border-muted-foreground/50 hover:text-foreground",
+                                  : modified
+                                    ? "border-foreground/30 bg-muted/60 text-foreground hover:border-foreground/50"
+                                    : "bg-muted/40 text-muted-foreground hover:border-muted-foreground/50 hover:text-foreground",
                               )}
                             >
                               {isRec ? "press keys…" : formatAccelerator(accel)}

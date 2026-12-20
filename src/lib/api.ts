@@ -31,6 +31,14 @@ export type Commit = { hash: string; subject: string; when: string; author: stri
 export type ForwardHit = { page: number; x: number; y: number; width: number; height: number }
 export type InverseHit = { file: string; line: number }
 
+export type HistoryOp = [number, string, number, number, string]
+export type HistoryRecord =
+  | { t: "base"; ts: number; file: string; text: string; prev: string; hash: string }
+  | { t: "chunk"; ts: number; ops: HistoryOp[]; prev: string; hash: string }
+  | { t: "event"; ts: number; kind: "pause" | "resume"; prev: string; hash: string }
+export type HistoryConfig = { enabled: string[]; logged: string[] }
+export type HistoryData = { verified: boolean; sizeBytes: number; records: HistoryRecord[] }
+
 export const api = {
   initialProject: () => invoke<string | null>("initial_project"),
   installCli: () => invoke<string>("install_cli"),
@@ -48,6 +56,8 @@ export const api = {
     invoke<void>("export_source_zip", { root, main, dest }),
   createFile: (path: string) => invoke<void>("create_file", { path }),
   createDir: (path: string) => invoke<void>("create_dir", { path }),
+  moveEntry: (from: string, to: string) => invoke<string>("move_entry", { from, to }),
+  deleteEntry: (path: string) => invoke<void>("delete_entry", { path }),
   renameProject: (root: string, newName: string) => invoke<string>("rename_project", { root, newName }),
   newProject: (dir: string) => invoke<string>("new_project", { dir }),
 
@@ -71,6 +81,18 @@ export const api = {
   gitPush: (root: string) => invoke<string>("git_push", { root }),
   gitPull: (root: string) => invoke<string>("git_pull", { root }),
   gitInit: (root: string) => invoke<void>("git_init", { root }),
+  gitClone: (url: string, parentDir: string, folderName?: string) =>
+    invoke<string>("git_clone", { url, parentDir, folderName }),
+
+  historyConfig: (root: string) => invoke<HistoryConfig>("history_config", { root }),
+  historySetEnabled: (root: string, rel: string, enabled: boolean, baselineText: string | null, ts: number) =>
+    invoke<HistoryConfig>("history_set_enabled", { root, rel, enabled, baselineText, ts }),
+  historyAppend: (root: string, rel: string, ts: number, ops: HistoryOp[], baselineText?: string | null) =>
+    invoke<void>("history_append", { root, rel, ts, ops, baselineText: baselineText ?? null }),
+  historyRead: (root: string, rel: string) => invoke<HistoryData>("history_read", { root, rel }),
+  historyClear: (root: string, rel: string) => invoke<HistoryConfig>("history_clear", { root, rel }),
+  historyExport: (root: string, rel: string, dest: string, ts: number) =>
+    invoke<void>("history_export", { root, rel, dest, ts }),
 
   watchProject: (root: string) => invoke<void>("watch_project", { root }),
   onFsChanged: (cb: (paths: string[]) => void) => listen<string[]>("fs-changed", (e) => cb(e.payload)),
