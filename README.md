@@ -48,7 +48,7 @@ An optional, per-file authorship log (off by default in Settings → **Writing a
 - **Agent terminal (`⌘J`)** — multi-tab PTY shell docked under the editor, full width, or under the PDF for Claude Code, Codex, or any CLI tool. Sessions stay alive when hidden; right-click the terminal icon to kill all.
 - **External change review** — watches files on disk and shows inline diffs with per-hunk **Keep / Undo** buttons when another tool edits your `.tex` files, or turn on auto-accept in Settings.
 
-![Inline diff review when files change on disk](docs/diff.png)
+![Agent terminal running Claude Code alongside inline diff review and live PDF](docs/agent.png)
 
 ## Everything else
 
