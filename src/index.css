@@ -153,14 +153,15 @@ body {
   position: static !important;
   inset-inline-end: auto !important;
   display: flex;
+  flex-direction: row-reverse;
   align-items: center;
-  justify-content: flex-end;
-  gap: 6px;
-  padding: 5px 10px 5px 6px;
+  justify-content: flex-start;
+  gap: 4px;
+  padding: 4px 10px 4px 6px;
   margin-bottom: 2px;
-  border-top: 1px solid hsl(var(--border) / 0.7);
-  border-bottom: 1px solid hsl(var(--border) / 0.5);
-  background: hsl(var(--muted) / 0.55);
+  border-top: 1px solid hsl(var(--border) / 0.6);
+  border-bottom: 1px solid hsl(var(--border) / 0.4);
+  background: hsl(var(--background) / 0.75);
 }
 .cm-editor .cm-deletedChunk .cm-chunkButtons > span:empty {
   display: none;
@@ -168,34 +169,28 @@ body {
 .cm-editor .cm-deletedChunk button.chunk-btn {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
   font: 500 11px/1 -apple-system, BlinkMacSystemFont, sans-serif !important;
   padding: 4px 9px !important;
   margin: 0 !important;
-  border-radius: 5px !important;
-  border: 1px solid hsl(var(--border)) !important;
-  background: hsl(var(--background)) !important;
-  color: hsl(var(--foreground)) !important;
+  border-radius: 6px !important;
+  border: 1px solid transparent !important;
+  background: transparent !important;
+  color: hsl(var(--muted-foreground)) !important;
   cursor: pointer;
   transition: background-color 0.12s, border-color 0.12s, color 0.12s;
 }
 .cm-editor .cm-deletedChunk button.chunk-btn[data-kind="accept"] {
-  border-color: hsl(var(--added) / 0.45) !important;
-  background: hsl(var(--added) / 0.14) !important;
-  color: hsl(var(--added)) !important;
+  border-color: hsl(var(--foreground) / 0.22) !important;
+  background: hsl(var(--background)) !important;
+  color: hsl(var(--foreground)) !important;
 }
 .cm-editor .cm-deletedChunk button.chunk-btn[data-kind="accept"]:hover {
-  border-color: hsl(var(--added) / 0.75) !important;
-  background: hsl(var(--added) / 0.24) !important;
-}
-.cm-editor .cm-deletedChunk button.chunk-btn[data-kind="reject"] {
-  border-color: hsl(var(--removed) / 0.45) !important;
-  background: hsl(var(--removed) / 0.14) !important;
-  color: hsl(var(--removed)) !important;
+  border-color: hsl(var(--foreground) / 0.4) !important;
+  background: hsl(var(--accent)) !important;
 }
 .cm-editor .cm-deletedChunk button.chunk-btn[data-kind="reject"]:hover {
-  border-color: hsl(var(--removed) / 0.75) !important;
-  background: hsl(var(--removed) / 0.24) !important;
+  background: hsl(var(--accent)) !important;
+  color: hsl(var(--removed)) !important;
 }
 
 /* synctex highlight */

@@ -207,9 +207,9 @@ function chunkButton(label: string, kind: "accept" | "reject") {
   }
 }
 
-const reviewAccept = chunkButton("✓ Keep", "accept")
-const reviewReject = chunkButton("✕ Undo", "reject")
-const headRevert = chunkButton("↺ Revert", "reject")
+const reviewAccept = chunkButton("keep", "accept")
+const reviewReject = chunkButton("undo", "reject")
+const headRevert = chunkButton("revert", "reject")
 
 /** Inline diff of external edits with keep/undo per change. */
 export function reviewDiff(original: string): Extension {
