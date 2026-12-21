@@ -4,7 +4,6 @@
 
 A standalone LaTeX editor for writing papers. Source on the left, live PDF on the right, built-in git, blurb drafts, and optional writing logs.
 
-Built with Tauri 2 (Rust), React, CodeMirror 6, and pdf.js. Compiles with [Tectonic](https://tectonic-typesetting.github.io).
 
 ![Aporia editor and live PDF preview](docs/editor.png)
 
