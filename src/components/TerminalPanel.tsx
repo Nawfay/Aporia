@@ -64,9 +64,11 @@ export function TerminalPanel() {
     el.setPointerCapture(e.pointerId)
     const startY = e.clientY
     const startH = height
+    const parentH = el.parentElement?.parentElement?.clientHeight ?? window.innerHeight - 60
+    const maxH = Math.max(200, parentH - 80)
     let latest = startH
     const move = (ev: PointerEvent) => {
-      latest = Math.min(540, Math.max(120, startH + (startY - ev.clientY)))
+      latest = Math.min(maxH, Math.max(100, startH + (startY - ev.clientY)))
       setHeight(latest)
     }
     const up = () => {
@@ -92,7 +94,7 @@ export function TerminalPanel() {
   if (!open) return null
 
   return (
-    <div style={{ height }} className="relative flex shrink-0 flex-col border-t bg-background">
+    <div style={{ height, maxHeight: "calc(100% - 80px)" }} className="relative flex shrink-0 flex-col border-t bg-background">
       <div
         onPointerDown={startResize}
         className="absolute inset-x-0 -top-1 z-10 h-2 cursor-row-resize"
