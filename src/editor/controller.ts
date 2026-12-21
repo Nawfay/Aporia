@@ -159,6 +159,42 @@ class EditorController {
     toast("swapped blurb (previous version saved)")
   }
 
+  /** Saves pre-external original text for a single review diff chunk onto a blurb stack. */
+  blurbExternalChunk(chunkEl: HTMLElement) {
+    const view = this.view
+    const root = get().root
+    if (!view || !this.path || !root || this.modes.get(this.path) !== "review") return
+    const chunks = getChunks(view.state)?.chunks ?? []
+    if (chunks.length === 0) return
+    let pos: number
+    try {
+      pos = view.posAtDOM(chunkEl)
+    } catch {
+      return
+    }
+    const chunk =
+      chunks.find((c) => c.fromB === pos) ??
+      chunks.find((c) => pos >= c.fromB && pos <= c.toB) ??
+      chunks.find((c) => Math.abs(c.fromB - pos) <= 2)
+    if (!chunk) return
+    const orig = getOriginalDoc(view.state)
+    const oldText = orig.sliceString(chunk.fromA, chunk.toA).trim()
+    if (!oldText) {
+      toast("nothing removed in this change to blurb")
+      return
+    }
+    const doc = view.state.doc
+    const fromLine = doc.lineAt(Math.min(chunk.fromB, doc.length)).number
+    const endPos =
+      chunk.toB > chunk.fromB && doc.lineAt(Math.min(chunk.toB, doc.length)).from === chunk.toB
+        ? chunk.toB - 1
+        : chunk.toB
+    const toLine = doc.lineAt(Math.min(endPos, doc.length)).number
+    addBlurb(root, this.path, fromLine, toLine, oldText, "before external edit")
+    const range = fromLine === toLine ? `line ${fromLine}` : `lines ${fromLine}–${toLine}`
+    toast(`saved old version as blurb (${range})`)
+  }
+
   /** Saves pre-AI original text for every review diff chunk onto blurb stacks at those lines. */
   blurbExternalDiff() {
     const view = this.view
@@ -239,7 +275,11 @@ class EditorController {
         const original = this.reviewOriginal.get(path)
         this.reviewOriginal.delete(path)
         if (original !== undefined) this.modes.set(path, "review")
-        state = this.createState(path, doc, original !== undefined ? reviewDiff(original) : [])
+        state = this.createState(
+          path,
+          doc,
+          original !== undefined ? reviewDiff(original, (el) => this.blurbExternalChunk(el)) : [],
+        )
         this.states.set(path, state)
       }
       this.path = path
@@ -395,7 +435,10 @@ class EditorController {
         clearTimeout(this.saveTimers.get(path))
         this.saveTimers.delete(path)
         if (current === content) continue
-        const effects = this.modes.get(path) === "review" ? [] : [diffCompartment.reconfigure(reviewDiff(current))]
+        const effects =
+          this.modes.get(path) === "review"
+            ? []
+            : [diffCompartment.reconfigure(reviewDiff(current, (el) => this.blurbExternalChunk(el)))]
         this.modes.set(path, "review")
         setPending(path, true)
         view.dispatch({

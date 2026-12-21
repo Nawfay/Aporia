@@ -196,9 +196,10 @@ export function baseExtensions(path: string): Extension[] {
   ]
 }
 
-function chunkButton(label: string, kind: "accept" | "reject") {
+function chunkButton(label: string, kind: "accept" | "reject" | "blurb") {
   return (action: (e: MouseEvent) => void) => {
     const b = document.createElement("button")
+    b.type = "button"
     b.className = "chunk-btn"
     b.dataset.kind = kind
     b.textContent = label
@@ -209,14 +210,29 @@ function chunkButton(label: string, kind: "accept" | "reject") {
 
 const reviewAccept = chunkButton("keep", "accept")
 const reviewReject = chunkButton("undo", "reject")
+const reviewBlurb = chunkButton("blurb old", "blurb")
 const headRevert = chunkButton("revert", "reject")
 
-/** Inline diff of external edits with keep/undo per change. */
-export function reviewDiff(original: string): Extension {
+/** Inline diff of external edits with blurb old / undo / keep per change. */
+export function reviewDiff(original: string, onBlurbChunk?: (chunkEl: HTMLElement) => void): Extension {
   return unifiedMergeView({
     original,
     gutter: true,
-    mergeControls: (type, action) => (type === "accept" ? reviewAccept(action) : reviewReject(action)),
+    mergeControls: (type, action) => {
+      if (type === "accept") return reviewAccept(action)
+      if (!onBlurbChunk) return reviewReject(action)
+      const group = document.createElement("span")
+      group.className = "cm-chunk-secondary"
+      group.appendChild(reviewReject(action))
+      const blurbBtn = reviewBlurb((e) => {
+        e.preventDefault()
+        e.stopPropagation()
+        const chunkEl = blurbBtn.closest(".cm-deletedChunk") as HTMLElement | null
+        if (chunkEl) onBlurbChunk(chunkEl)
+      })
+      group.appendChild(blurbBtn)
+      return group
+    },
   })
 }
 

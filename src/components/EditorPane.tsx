@@ -45,13 +45,15 @@ function DiffBanner() {
         )}
         {mode.kind === "review" ? (
           <>
-            <Button
-              size="sm"
-              title="Save pre-change text as blurbs in the gutter"
-              onClick={() => editor.blurbExternalDiff()}
-            >
-              blurb old
-            </Button>
+            {n > 1 && (
+              <Button
+                size="sm"
+                title="Save pre-change text for all changes as blurbs in the gutter"
+                onClick={() => editor.blurbExternalDiff()}
+              >
+                blurb all
+              </Button>
+            )}
             <Button
               size="sm"
               title="Enable auto-accept for future external edits"
