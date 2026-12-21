@@ -247,8 +247,59 @@ pub async fn git_init(root: String) -> Result<(), String> {
         git(&root, &["init", "-q"])?;
         let ignore = Path::new(&root).join(".gitignore");
         if !ignore.exists() {
-            fs::write(ignore, "build/\n.DS_Store\n").map_err(|e| e.to_string())?;
+            fs::write(ignore, "build/\n.DS_Store\n.aporia/logs/\n").map_err(|e| e.to_string())?;
         }
+        Ok(())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn git_discard_file(root: String, path: String, status: String) -> Result<(), String> {
+    blocking(move || {
+        let p = Path::new(&path);
+        let rel = p
+            .strip_prefix(&root)
+            .map_err(|_| "file is outside the project".to_string())?;
+        let rel_str = rel.to_string_lossy().into_owned();
+        if status == "?" {
+            if p.is_dir() {
+                fs::remove_dir_all(p).map_err(|e| e.to_string())?;
+            } else if p.exists() {
+                fs::remove_file(p).map_err(|e| e.to_string())?;
+            }
+            return Ok(());
+        }
+        let has_head = git(&root, &["rev-parse", "--verify", "-q", "HEAD"]).is_ok();
+        if !has_head {
+            return Err("no commits yet — nothing to discard to".into());
+        }
+        // Unstage if staged, then restore from HEAD (or remove if newly added to index).
+        let in_head = git(&root, &["cat-file", "-e", &format!("HEAD:{rel_str}")]).is_ok();
+        if in_head {
+            git(&root, &["checkout", "HEAD", "--", &rel_str])?;
+        } else {
+            let _ = git(&root, &["rm", "--cached", "-f", "--", &rel_str]);
+            if p.is_dir() {
+                fs::remove_dir_all(p).map_err(|e| e.to_string())?;
+            } else if p.exists() {
+                fs::remove_file(p).map_err(|e| e.to_string())?;
+            }
+        }
+        Ok(())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn git_discard_all(root: String) -> Result<(), String> {
+    blocking(move || {
+        let has_head = git(&root, &["rev-parse", "--verify", "-q", "HEAD"]).is_ok();
+        if !has_head {
+            return Err("no commits yet — nothing to discard to".into());
+        }
+        git(&root, &["checkout", "HEAD", "--", "."])?;
+        git(&root, &["clean", "-fd", "--", "."])?;
         Ok(())
     })
     .await

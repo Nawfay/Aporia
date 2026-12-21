@@ -1,3 +1,4 @@
+mod agents;
 mod compile;
 mod files;
 mod git;
@@ -86,6 +87,8 @@ pub fn run() {
             git::git_pull,
             git::git_init,
             git::git_clone,
+            git::git_discard_file,
+            git::git_discard_all,
             history::history_config,
             history::history_set_enabled,
             history::history_append,
@@ -97,6 +100,7 @@ pub fn run() {
             terminal::term_write,
             terminal::term_resize,
             terminal::term_kill,
+            agents::discover_agent_sessions,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Aporia");

@@ -45,7 +45,7 @@ An optional, per-file authorship log (off by default in Settings → **Writing a
 
 ### Built for writing alongside agents
 
-- **Agent terminal (`⌘J`)** — multi-tab PTY shell docked under the editor, full width, or under the PDF for Claude Code, Codex, or any CLI tool. Sessions stay alive when hidden; right-click the terminal icon to kill all.
+- **Agent terminal (`⌘J`)** — multi-tab PTY shell docked under the editor, full width, or under the PDF for Claude Code, Codex, AGY, or any custom CLI (editable in Settings). Remembers tabs and session IDs per paper and lets you resume past sessions in one click.
 - **External change review** — watches files on disk and shows inline diffs with per-hunk **Keep / Undo** buttons when another tool edits your `.tex` files, or turn on auto-accept in Settings.
 
 ![Agent terminal running Claude Code alongside inline diff review and live PDF](docs/agent.png)
@@ -53,29 +53,10 @@ An optional, per-file authorship log (off by default in Settings → **Writing a
 ## Everything else
 
 - **Live PDF & SyncTeX** — cached PDF on open, autosave + compile on idle, selectable text, dark PDF pages, double-click PDF → source, `⇧⌘J` source → PDF.
-- **Git & cloning** — clone repos from the home screen, commit, pull, push, history log, diff against `HEAD`, and side-by-side or unified commit comparison.
+- **Git & cloning** — clone repos from the home screen, commit, pull, push, discard changes, history log, diff against `HEAD`, and side-by-side or unified commit comparison.
 - **Files & folders** — create, rename, drag-and-drop move, and delete files or folders; open images/PDFs inline or in right-pane tabs alongside your paper (`⌥`+click); rendered Markdown preview with edit toggle.
 - **Images, tables & export** — paste screenshots or spreadsheet tables directly into LaTeX; export PDF, arXiv `.zip` (with `.bbl`), or a flattened `.tex` file.
-- **Editor & shortcuts** — `\cite`, `\ref`, command, and path autocomplete, outline, total & selected word count, light/dark mode, and customizable keybinds with per-keybind reset (`⌘,`).
-
-## Shortcuts
-
-| Shortcut | Action |
-| --- | --- |
-| `⌘S` / `⌘↵` | Save & compile / Compile |
-| `⌘O` / `⇧⌘N` | Open paper / New paper |
-| `⌘N` | New file |
-| `⇧⌘B` | Save selection as blurb |
-| `⌘J` | Toggle agent terminal |
-| `⇧⌘J` | Show cursor in PDF |
-| `⌘1` `⌘2` `⌘3` `⌘4` | Files / Outline / Git / Blurbs |
-| `⌘\` | Toggle sidebar |
-| `⌘,` | Settings & shortcuts |
-| `⌘K` / `⇧⌘D` | Commit / Diff since last commit |
-| `⌘E` | Export PDF |
-| `⇧⌘I` / `⇧⌘M` | Insert image / Problems panel |
-| `⌘F` | Find and replace |
-| `⌘B` / `⌘I` | Bold / Italic |
+- **Editor & shortcuts** — `\cite`, `\ref`, command, and path autocomplete, outline, total & selected word count, light/dark mode, and customizable keybinds (`⌘,`).
 
 ## Development
 

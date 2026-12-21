@@ -1,10 +1,10 @@
-import { ArrowDown, ArrowUp, GitBranch, GitCompare, Loader2, RefreshCw } from "lucide-react"
+import { ArrowDown, ArrowUp, GitBranch, GitCompare, Loader2, RefreshCw, Undo2 } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { editor } from "@/editor/controller"
 import { cn, mod, relative } from "@/lib/utils"
-import { useStore } from "@/store"
-import { compareCommit, compareWorkingTree, gitAction, openFile, refreshGit } from "@/workspace"
+import { toast, useStore } from "@/store"
+import { compareCommit, compareWorkingTree, discardAllGitChanges, discardGitFile, gitAction, openFile, refreshGit } from "@/workspace"
 
 const STATUS: Record<string, { label: string; cls: string }> = {
   M: { label: "M", cls: "text-warning" },
@@ -109,22 +109,45 @@ export function GitPanel() {
       </div>
 
       <div>
-        <p className="px-2 pb-1 text-xs text-muted-foreground/60">changes</p>
+        <div className="flex items-center px-2 pb-1">
+          <p className="text-xs text-muted-foreground/60">changes</p>
+          {git.files.length > 0 && (
+            <button
+              type="button"
+              onClick={() => void discardAllGitChanges().catch((e) => toast(String(e).replace(/^Error: /, "")))}
+              title="Discard all uncommitted changes"
+              className="ml-auto flex items-center gap-1 text-xs text-muted-foreground/70 transition-colors hover:text-destructive"
+            >
+              <Undo2 className="h-3 w-3" /> discard all
+            </button>
+          )}
+        </div>
         {git.files.length === 0 ? (
           <p className="px-2 text-xs text-muted-foreground/60">working tree clean</p>
         ) : (
           git.files.map((f) => {
             const s = STATUS[f.status] ?? { label: f.status, cls: "text-muted-foreground" }
             return (
-              <button
+              <div
                 key={f.path}
                 onClick={() => void showDiff(f.path, f.status)}
                 title="Show changes since last commit"
-                className="flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-sm text-muted-foreground hover:bg-accent hover:text-foreground"
+                className="group flex h-7 w-full cursor-pointer items-center gap-1.5 rounded-md px-2 text-left text-sm text-muted-foreground hover:bg-accent hover:text-foreground"
               >
                 <span className="min-w-0 flex-1 truncate">{relative(root, f.path)}</span>
-                <span className={cn("font-mono text-[11px]", s.cls)}>{s.label}</span>
-              </button>
+                <button
+                  type="button"
+                  title={f.status === "?" ? "Delete untracked file" : "Discard changes"}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    void discardGitFile(f.path, f.status).catch((err) => toast(String(err).replace(/^Error: /, "")))
+                  }}
+                  className="invisible shrink-0 rounded p-0.5 text-muted-foreground/70 transition-colors hover:bg-background/60 hover:text-destructive group-hover:visible"
+                >
+                  <Undo2 className="h-3 w-3" />
+                </button>
+                <span className={cn("w-3 shrink-0 text-center font-mono text-[11px]", s.cls)}>{s.label}</span>
+              </div>
             )
           })
         )}

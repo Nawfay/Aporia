@@ -102,9 +102,9 @@ export function TopBar() {
   const sidebarOpen = useStore((s) => s.sidebarOpen)
   const terminalOpen = useStore((s) => s.terminalOpen)
   const keybinds = useKeybinds()
-  const [termCount, setTermCount] = useState(() => getTermSnapshot().tabs.length)
+  const [termCount, setTermCount] = useState(() => getTermSnapshot().liveCount)
 
-  useEffect(() => onTermChange(() => setTermCount(getTermSnapshot().tabs.length)), [])
+  useEffect(() => onTermChange(() => setTermCount(getTermSnapshot().liveCount)), [])
 
   return (
     <header data-tauri-drag-region className="flex h-11 shrink-0 items-center gap-2 border-b pl-[78px] pr-2">

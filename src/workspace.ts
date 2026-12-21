@@ -470,6 +470,61 @@ export function compareWorkingTree() {
   })
 }
 
+async function reloadWorkspaceFromDisk(root: string) {
+  const prevOpen = get().openFile
+  const tree = await api.listTree(root)
+  const textPaths = tree.filter((e) => !e.isDir && isText(e.path)).map((e) => e.path)
+  const texts = await api.readTexts(textPaths)
+  editor.reset(texts)
+  await loadBlurbs(root)
+  const main = get().mainFile
+  const nextMain = main && texts[main] !== undefined ? main : detectMain(root, texts)
+  set({
+    tree,
+    texts,
+    pending: {},
+    diffMode: null,
+    openBlurbId: null,
+    mainFile: nextMain,
+  })
+  const reopen = prevOpen && texts[prevOpen] !== undefined ? prevOpen : nextMain
+  if (reopen) await openFile(reopen)
+  await refreshGit()
+  scheduleCompile()
+}
+
+export async function discardGitFile(path: string, status: string) {
+  const root = get().root
+  if (!root) return
+  const rel = relative(root, path)
+  const confirmed = await ask(
+    status === "?"
+      ? `Delete untracked file "${rel}"? This cannot be undone.`
+      : `Discard uncommitted changes to "${rel}"? This cannot be undone.`,
+    { title: "Discard Changes", kind: "warning", okLabel: "Discard", cancelLabel: "Cancel" },
+  )
+  if (!confirmed) return
+  await editor.flush()
+  await api.gitDiscardFile(root, path, status)
+  await reloadWorkspaceFromDisk(root)
+  toast(`discarded ${rel}`)
+}
+
+export async function discardAllGitChanges() {
+  const root = get().root
+  const count = get().git?.files.length ?? 0
+  if (!root || count === 0) return
+  const confirmed = await ask(
+    `Discard all uncommitted changes across ${count} ${count === 1 ? "file" : "files"}? Untracked files will be deleted. This cannot be undone.`,
+    { title: "Discard All Changes", kind: "warning", okLabel: "Discard All", cancelLabel: "Cancel" },
+  )
+  if (!confirmed) return
+  await editor.flush()
+  await api.gitDiscardAll(root)
+  await reloadWorkspaceFromDisk(root)
+  toast("discarded all changes")
+}
+
 // ---------- export ----------
 
 export type ExportOptions = { withHash: boolean; reveal: boolean }

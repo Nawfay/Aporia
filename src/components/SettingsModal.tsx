@@ -1,7 +1,16 @@
-import { RotateCcw, X } from "lucide-react"
+import { Pencil, Plus, RotateCcw, Trash2, X } from "lucide-react"
 import { useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { editor } from "@/editor/controller"
+import {
+  DEFAULT_AGENTS,
+  deleteAgent,
+  resetAgents,
+  upsertAgent,
+  useAgents,
+  type AgentDiscoverKind,
+  type AgentProfile,
+} from "@/lib/agents"
 import {
   KEYBIND_DEFS,
   eventToAccelerator,
@@ -66,9 +75,11 @@ export function SettingsModal() {
   const pdfInvert = useStore((s) => s.pdfInvert)
   const dark = useStore((s) => s.dark)
   const terminalDock = useStore((s) => s.terminalDock)
+  const agents = useAgents()
   const keybinds = useKeybinds()
   const [recording, setRecording] = useState<KeybindId | null>(null)
   const [conflict, setConflict] = useState<string | null>(null)
+  const [editingAgent, setEditingAgent] = useState<AgentProfile | null>(null)
 
   const close = () => {
     setRecording(null)
@@ -222,6 +233,148 @@ export function SettingsModal() {
                   ))}
                 </div>
               </div>
+            </div>
+          </section>
+
+          <section>
+            <div className="flex items-center justify-between pb-2">
+              <p className="text-[11px] uppercase tracking-wider text-muted-foreground/70">Agent CLIs</p>
+              <div className="flex items-center gap-1.5">
+                {JSON.stringify(agents) !== JSON.stringify(DEFAULT_AGENTS) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      resetAgents()
+                      setEditingAgent(null)
+                    }}
+                    className="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                  >
+                    <RotateCcw className="h-3 w-3" />
+                    Reset
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() =>
+                    setEditingAgent({
+                      id: `cli-${Date.now().toString(36)}`,
+                      name: "",
+                      command: "",
+                      resumeCommand: "",
+                      continueCommand: "",
+                      discover: "none",
+                    })
+                  }
+                  className="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] text-foreground transition-colors hover:bg-accent"
+                >
+                  <Plus className="h-3 w-3" />
+                  Add CLI
+                </button>
+              </div>
+            </div>
+            <p className="pb-2.5 text-xs text-muted-foreground">
+              Configure CLI tools shown in the terminal launcher. Use <span className="font-mono">{"{id}"}</span> where
+              the saved session ID goes.
+            </p>
+
+            {editingAgent && (
+              <div className="mb-3 space-y-2 rounded-lg border bg-muted/20 p-3 text-xs">
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="space-y-1">
+                    <span className="text-[11px] text-muted-foreground">Name</span>
+                    <input
+                      autoFocus
+                      value={editingAgent.name}
+                      onChange={(e) => setEditingAgent({ ...editingAgent, name: e.target.value })}
+                      placeholder="Gemini CLI"
+                      className="h-7 w-full rounded border bg-background px-2 text-xs focus:outline-none focus:ring-1 focus:ring-ring"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="text-[11px] text-muted-foreground">Launch command</span>
+                    <input
+                      value={editingAgent.command}
+                      onChange={(e) => setEditingAgent({ ...editingAgent, command: e.target.value })}
+                      placeholder="gemini"
+                      className="h-7 w-full rounded border bg-background px-2 font-mono text-[11px] focus:outline-none focus:ring-1 focus:ring-ring"
+                    />
+                  </label>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="space-y-1">
+                    <span className="text-[11px] text-muted-foreground">Resume by ID (optional)</span>
+                    <input
+                      value={editingAgent.resumeCommand}
+                      onChange={(e) => setEditingAgent({ ...editingAgent, resumeCommand: e.target.value })}
+                      placeholder="gemini --resume {id}"
+                      className="h-7 w-full rounded border bg-background px-2 font-mono text-[11px] focus:outline-none focus:ring-1 focus:ring-ring"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="text-[11px] text-muted-foreground">Auto-discover sessions</span>
+                    <select
+                      value={editingAgent.discover}
+                      onChange={(e) =>
+                        setEditingAgent({ ...editingAgent, discover: e.target.value as AgentDiscoverKind })
+                      }
+                      className="h-7 w-full rounded border bg-background px-2 text-xs focus:outline-none focus:ring-1 focus:ring-ring"
+                    >
+                      <option value="none">Manual / link ID</option>
+                      <option value="claude">Claude Code (~/.claude)</option>
+                      <option value="codex">Codex (~/.codex)</option>
+                      <option value="agy">AGY (~/.gemini/antigravity-cli)</option>
+                    </select>
+                  </label>
+                </div>
+                <div className="flex justify-end gap-1.5 pt-1">
+                  <Button size="sm" onClick={() => setEditingAgent(null)} className="h-7 px-2.5 text-xs">
+                    Cancel
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={!editingAgent.name.trim() || !editingAgent.command.trim()}
+                    onClick={() => {
+                      upsertAgent(editingAgent)
+                      setEditingAgent(null)
+                    }}
+                    className="h-7 px-2.5 text-xs"
+                  >
+                    Save CLI
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            <div className="divide-y divide-border/50 rounded-lg border">
+              {agents.map((a) => (
+                <div key={a.id} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
+                  <div className="min-w-0">
+                    <p className="truncate text-foreground/90">{a.name}</p>
+                    <p className="truncate font-mono text-[11px] text-muted-foreground">
+                      {a.resumeCommand || a.command}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <button
+                      type="button"
+                      title="Edit CLI"
+                      onClick={() => setEditingAgent({ ...a })}
+                      className="rounded p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                    >
+                      <Pencil className="h-3 w-3" />
+                    </button>
+                    <button
+                      type="button"
+                      title="Remove CLI"
+                      onClick={() => deleteAgent(a.id)}
+                      className="rounded p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-destructive"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </button>
+                  </div>
+                </div>
+              ))}
             </div>
           </section>
 

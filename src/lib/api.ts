@@ -38,6 +38,7 @@ export type HistoryRecord =
   | { t: "event"; ts: number; kind: "pause" | "resume"; prev: string; hash: string }
 export type HistoryConfig = { enabled: string[]; logged: string[] }
 export type HistoryData = { verified: boolean; sizeBytes: number; records: HistoryRecord[] }
+export type DiscoveredSession = { agent: string; sessionId: string; title: string; cwd: string; updatedAt: number }
 
 export const api = {
   initialProject: () => invoke<string | null>("initial_project"),
@@ -83,6 +84,9 @@ export const api = {
   gitInit: (root: string) => invoke<void>("git_init", { root }),
   gitClone: (url: string, parentDir: string, folderName?: string) =>
     invoke<string>("git_clone", { url, parentDir, folderName }),
+  gitDiscardFile: (root: string, path: string, status: string) =>
+    invoke<void>("git_discard_file", { root, path, status }),
+  gitDiscardAll: (root: string) => invoke<void>("git_discard_all", { root }),
 
   historyConfig: (root: string) => invoke<HistoryConfig>("history_config", { root }),
   historySetEnabled: (root: string, rel: string, enabled: boolean, baselineText: string | null, ts: number) =>
@@ -104,4 +108,5 @@ export const api = {
   onTermData: (cb: (payload: { id: string; data: string }) => void) =>
     listen<{ id: string; data: string }>("term-data", (e) => cb(e.payload)),
   onTermExit: (cb: (payload: { id: string }) => void) => listen<{ id: string }>("term-exit", (e) => cb(e.payload)),
+  discoverAgentSessions: (root: string) => invoke<DiscoveredSession[]>("discover_agent_sessions", { root }),
 }

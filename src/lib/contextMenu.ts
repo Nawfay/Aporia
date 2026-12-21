@@ -265,3 +265,38 @@ export async function popupTerminalMenu(opts: {
   activeMenu = menu
   await menu.popup()
 }
+
+/** Native OS context menu on an individual terminal tab. */
+export async function popupTermTabMenu(opts: {
+  sessionId?: string
+  onRename: () => void
+  onLinkSession: () => void
+  onClose: () => void
+}) {
+  const prev = activeMenu
+  activeMenu = null
+  if (prev) void prev.close().catch(() => {})
+
+  const items: (MenuItem | PredefinedMenuItem)[] = [
+    await MenuItem.new({ text: "Rename Tab…", action: opts.onRename }),
+    await MenuItem.new({ text: opts.sessionId ? "Edit Session ID…" : "Link Session ID…", action: opts.onLinkSession }),
+  ]
+  if (opts.sessionId) {
+    items.push(
+      await MenuItem.new({
+        text: "Copy Session ID",
+        action: () => {
+          void copyToClipboard(opts.sessionId!).then((ok) => ok && toast("copied session id"))
+        },
+      }),
+    )
+  }
+  items.push(
+    await PredefinedMenuItem.new({ item: "Separator" }),
+    await MenuItem.new({ text: "Close Tab", action: opts.onClose }),
+  )
+
+  const menu = await Menu.new({ items })
+  activeMenu = menu
+  await menu.popup()
+}
