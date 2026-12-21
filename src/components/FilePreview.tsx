@@ -142,9 +142,17 @@ function PdfFileView({ path, version }: { path: string; version: number }) {
   useEffect(() => {
     const el = scroller.current!
     setScrollEl(el)
-    const ro = new ResizeObserver(() => setWidth(el.clientWidth))
+    setWidth(el.clientWidth)
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const ro = new ResizeObserver(() => {
+      clearTimeout(timer)
+      timer = setTimeout(() => setWidth(el.clientWidth), 90)
+    })
     ro.observe(el)
-    return () => ro.disconnect()
+    return () => {
+      clearTimeout(timer)
+      ro.disconnect()
+    }
   }, [])
 
   const sizes = loaded?.sizes ?? []

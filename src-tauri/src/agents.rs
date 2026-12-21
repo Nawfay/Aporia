@@ -243,15 +243,17 @@ fn scan_agy(cwds: &[PathBuf], out: &mut Vec<DiscoveredSession>) {
         let cwd_str = cwd.to_string_lossy().into_owned();
         let escaped = cwd_str.replace('\'', "''");
         let query = format!(
-            "SELECT conversation_id, COALESCE(NULLIF(title, ''), preview, ''), COALESCE(CAST(strftime('%s', last_modified_time) AS INTEGER) * 1000, 0) \
+            "PRAGMA query_only = ON; \
+             SELECT conversation_id, \
+                    replace(replace(COALESCE(NULLIF(title, ''), preview, ''), char(10), ' '), char(13), ' '), \
+                    COALESCE(CAST(strftime('%s', last_modified_time) AS INTEGER) * 1000, 0) \
              FROM conversation_summaries \
-             WHERE parent_conversation_id = '' AND (workspace_uris LIKE '%file://{escaped}\"' OR workspace_uris LIKE '%file://{escaped}%') \
+             WHERE parent_conversation_id = '' \
+               AND (workspace_uris LIKE '%file://{escaped}\"%' OR workspace_uris LIKE '%file://{escaped}/\"%') \
              ORDER BY last_modified_time DESC LIMIT 20;"
         );
         let Ok(res) = Command::new("/usr/bin/sqlite3")
-            .arg("-readonly")
-            .arg("-separator")
-            .arg("\x1f")
+            .args(["-cmd", ".timeout 2000", "-separator", "\x1f"])
             .arg(&db)
             .arg(&query)
             .env("PATH", tools::search_path())

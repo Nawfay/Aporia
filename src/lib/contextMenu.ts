@@ -300,3 +300,24 @@ export async function popupTermTabMenu(opts: {
   activeMenu = menu
   await menu.popup()
 }
+
+/** Minimal native Copy menu for selected text (PDF viewer, Markdown, logs) without browser Reload clutter. */
+export async function popupCopyMenu(text: string) {
+  const prev = activeMenu
+  activeMenu = null
+  if (prev) void prev.close().catch(() => {})
+
+  const menu = await Menu.new({
+    items: [
+      await MenuItem.new({
+        text: "Copy",
+        accelerator: "CmdOrCtrl+C",
+        action: () => {
+          void copyToClipboard(text).then((ok) => ok && toast("copied"))
+        },
+      }),
+    ],
+  })
+  activeMenu = menu
+  await menu.popup()
+}

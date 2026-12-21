@@ -23,13 +23,15 @@ function Page(props: {
   doc: PDFDocumentProxy
   index: number
   size: Size
+  maxW: number
+  fit: boolean
   scale: number
   renderScale: number
   root: HTMLElement | null
   invert: boolean
   flash: Flash | null
 }) {
-  const { doc, index, size, scale, renderScale, root, invert, flash } = props
+  const { doc, index, size, maxW, fit, scale, renderScale, root, invert, flash } = props
   const wrap = useRef<HTMLDivElement>(null)
   const canvasHost = useRef<HTMLDivElement>(null)
   const textHost = useRef<HTMLDivElement>(null)
@@ -83,8 +85,21 @@ function Page(props: {
 
   const onDoubleClick = (e: React.MouseEvent) => {
     const rect = e.currentTarget.getBoundingClientRect()
-    void syncToSource(index + 1, (e.clientX - rect.left) / scale, (e.clientY - rect.top) / scale)
+    const liveScale = rect.width / size.w
+    void syncToSource(index + 1, (e.clientX - rect.left) / liveScale, (e.clientY - rect.top) / liveScale)
   }
+
+  const boxStyle: React.CSSProperties = fit
+    ? {
+        width: size.w === maxW ? "100%" : `${(size.w / maxW) * 100}%`,
+        aspectRatio: `${size.w} / ${size.h}`,
+        "--scale-factor": renderScale,
+      } as React.CSSProperties
+    : ({
+        width: size.w * scale,
+        height: size.h * scale,
+        "--scale-factor": scale,
+      } as React.CSSProperties)
 
   return (
     <div
@@ -92,7 +107,7 @@ function Page(props: {
       data-page={index + 1}
       onDoubleClick={onDoubleClick}
       className="relative shrink-0 bg-white shadow-[0_1px_3px_rgb(0_0_0/0.12),0_0_0_1px_rgb(0_0_0/0.04)]"
-      style={{ width: size.w * scale, height: size.h * scale, "--scale-factor": scale } as React.CSSProperties}
+      style={boxStyle}
     >
       <div ref={canvasHost} className={cn("h-full w-full", invert && "[filter:invert(0.92)_hue-rotate(180deg)]")} />
       <div ref={textHost} className="absolute inset-0" />
@@ -101,10 +116,10 @@ function Page(props: {
           key={flash.nonce}
           className="sync-flash pointer-events-none absolute rounded-sm bg-amber-400/30 ring-1 ring-amber-500/50"
           style={{
-            left: flash.x * scale - 3,
-            top: flash.y * scale - 2,
-            width: flash.width * scale + 6,
-            height: flash.height * scale + 4,
+            left: `${(flash.x / size.w) * 100}%`,
+            top: `${(flash.y / size.h) * 100}%`,
+            width: `${(flash.width / size.w) * 100}%`,
+            height: `${(flash.height / size.h) * 100}%`,
           }}
         />
       )}
@@ -164,9 +179,17 @@ export function PdfViewer() {
   useEffect(() => {
     const el = scroller.current!
     setScrollEl(el)
-    const ro = new ResizeObserver(() => setWidth(el.clientWidth))
+    setWidth(el.clientWidth)
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const ro = new ResizeObserver(() => {
+      clearTimeout(timer)
+      timer = setTimeout(() => setWidth(el.clientWidth), 90)
+    })
     ro.observe(el)
-    return () => ro.disconnect()
+    return () => {
+      clearTimeout(timer)
+      ro.disconnect()
+    }
   }, [])
 
   const sizes = loaded?.sizes ?? []
@@ -284,7 +307,11 @@ export function PdfViewer() {
         {loaded ? (
           <div
             className="mx-auto flex flex-col items-center"
-            style={{ gap: GAP, padding: PAD, width: Math.max(width, maxW * scale + PAD * 2) }}
+            style={{
+              gap: GAP,
+              padding: PAD,
+              width: zoom === "fit" ? "100%" : Math.max(width, maxW * scale + PAD * 2),
+            }}
           >
             {sizes.map((s, i) => (
               <Page
@@ -292,6 +319,8 @@ export function PdfViewer() {
                 doc={loaded.doc}
                 index={i}
                 size={s}
+                maxW={maxW}
+                fit={zoom === "fit"}
                 scale={scale}
                 renderScale={renderScale}
                 root={scrollEl}

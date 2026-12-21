@@ -16,6 +16,7 @@ import { Toast } from "./components/Toast"
 import { Welcome } from "./components/Welcome"
 import { editor } from "./editor/controller"
 import { api } from "./lib/api"
+import { popupCopyMenu } from "./lib/contextMenu"
 import { flushAllHistory } from "./lib/history"
 import { getKeybind, matchesAccelerator } from "./lib/keybinds"
 import { isImage } from "./lib/utils"
@@ -118,6 +119,23 @@ export default function App() {
   useShortcuts()
   useImageDrop()
   useCompareCollapse(compareKey)
+
+  useEffect(() => {
+    const onContext = (e: MouseEvent) => {
+      if (e.defaultPrevented) return
+      const target = e.target as HTMLElement | null
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) {
+        return
+      }
+      e.preventDefault()
+      const sel = window.getSelection()?.toString()
+      if (sel && sel.trim().length > 0) {
+        void popupCopyMenu(sel)
+      }
+    }
+    window.addEventListener("contextmenu", onContext)
+    return () => window.removeEventListener("contextmenu", onContext)
+  }, [])
 
   useEffect(() => {
     api.tectonicPath().then((p) => set({ tectonicMissing: !p }))

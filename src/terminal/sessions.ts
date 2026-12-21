@@ -433,9 +433,14 @@ export function mountTerm(tabId: string, host: HTMLElement): () => void {
     live.term.focus()
   })
 
-  const ro = new ResizeObserver(() => requestAnimationFrame(doFit))
+  let resizeTimer: ReturnType<typeof setTimeout> | undefined
+  const ro = new ResizeObserver(() => {
+    clearTimeout(resizeTimer)
+    resizeTimer = setTimeout(() => requestAnimationFrame(doFit), 80)
+  })
   ro.observe(host)
   return () => {
+    clearTimeout(resizeTimer)
     ro.disconnect()
   }
 }

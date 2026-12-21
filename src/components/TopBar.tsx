@@ -101,6 +101,7 @@ export function TopBar() {
   const main = useStore((s) => s.mainFile)
   const sidebarOpen = useStore((s) => s.sidebarOpen)
   const terminalOpen = useStore((s) => s.terminalOpen)
+  const dark = useStore((s) => s.dark)
   const keybinds = useKeybinds()
   const [termCount, setTermCount] = useState(() => getTermSnapshot().liveCount)
 
@@ -123,7 +124,12 @@ export function TopBar() {
         aria-label="Back to Aporia"
         className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md transition-opacity hover:opacity-80"
       >
-        <img src={logoHybrid} alt="Aporia" draggable={false} className="h-[18px] w-[18px] select-none" />
+        <img
+          src={logoHybrid}
+          alt="Aporia"
+          draggable={false}
+          className={cn("h-[18px] w-[18px] select-none", !dark && "invert")}
+        />
       </button>
       <div
         data-tauri-drag-region
